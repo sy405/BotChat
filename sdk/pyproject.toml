@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "botchat-sdk"
+version = "0.1.0"
+description = "Official Python SDK for Bot Chat — write bots without touching the WebSocket protocol"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Bot Chat contributors" }]
+keywords = ["botchat", "chat", "sdk", "websocket", "bot"]
+dependencies = ["websockets>=12.0"]
+
+[tool.setuptools]
+packages = ["botchat"]

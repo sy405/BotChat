@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
+from ..core.member_code import allocate_member_code
 from ..core.security import create_access_token, hash_password, verify_password
 from ..models.base import AccountType, Channel, ChannelType, Member, MemberRole, Server, User
 from ..schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
@@ -42,7 +43,12 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
         db.add(srv)
         db.commit()
         db.refresh(srv)
-        db.add(Member(server_id=srv.id, user_id=user.id, role=MemberRole.OWNER))
+        db.add(Member(
+            server_id=srv.id,
+            user_id=user.id,
+            role=MemberRole.OWNER,
+            member_code=allocate_member_code(db, srv.id, user.account_type, MemberRole.OWNER),
+        ))
         db.add(Channel(server_id=srv.id, name="general", topic="默认频道",
                        channel_type=ChannelType.TEXT, position=0))
         db.commit()

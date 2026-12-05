@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import auth, bots, channels, invites, messages, servers
-from .core.config import get_settings
+from .core.config import DEFAULT_SECRET_KEY, get_settings
 from .core.database import init_db
 from .websocket import routes as ws_routes
 
@@ -14,6 +14,12 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 安全：生产环境禁止使用默认 JWT 密钥，否则任何人都能伪造登录令牌
+    if not settings.debug and settings.secret_key == DEFAULT_SECRET_KEY:
+        raise RuntimeError(
+            "生产环境禁止使用默认 BOTCHAT_SECRET_KEY。"
+            "请设置环境变量 BOTCHAT_SECRET_KEY（例如 `openssl rand -hex 32`）。"
+        )
     init_db()
     yield
 

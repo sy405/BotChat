@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
+from ..core.member_code import allocate_member_code
 from ..core.security import create_access_token, hash_password
 from ..models.base import AccountType, Member, MemberRole, Server, User
 from .deps import get_current_user, get_member
@@ -71,7 +72,12 @@ def create_bot(
     db.commit()
     db.refresh(bot)
 
-    db.add(Member(server_id=srv.id, user_id=bot.id, role=MemberRole.MEMBER))
+    db.add(Member(
+        server_id=srv.id,
+        user_id=bot.id,
+        role=MemberRole.MEMBER,
+        member_code=allocate_member_code(db, srv.id, bot.account_type, MemberRole.MEMBER),
+    ))
     db.commit()
 
     token = create_access_token(bot.id)

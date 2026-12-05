@@ -54,6 +54,17 @@ class ServerOut(BaseModel):
     created_at: datetime
 
 
+# ---------- Member ----------
+class MemberOut(BaseModel):
+    user_id: str
+    username: str
+    display_name: str | None = None
+    role: MemberRole
+    member_code: str | None = None
+    account_type: AccountType
+    joined_at: datetime
+
+
 # ---------- Channel ----------
 class ChannelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
@@ -83,6 +94,7 @@ class MessageOut(BaseModel):
     channel_id: str
     author_id: str
     content: str
+    author_code: str | None = None
     created_at: datetime
 
 

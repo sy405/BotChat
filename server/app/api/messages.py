@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
-from ..models.base import Channel, Message, User
+from ..models.base import Channel, Member, Message, User
 from ..schemas import MessageCreate, MessageOut
 from .deps import get_current_user, get_member
 
@@ -29,7 +29,21 @@ def list_messages(
         if ref:
             q = q.filter(Message.created_at < ref.created_at)
     rows = q.order_by(Message.created_at.desc()).limit(limit).all()
-    return [MessageOut.model_validate(m) for m in reversed(rows)]
+
+    # 批量查作者在本服务器的成员 ID（C-/O-/Bot-）
+    author_ids = [m.author_id for m in rows]
+    code_map = {
+        m.user_id: m.member_code
+        for m in db.query(Member)
+        .filter(Member.server_id == ch.server_id, Member.user_id.in_(author_ids))
+        .all()
+    }
+    result = []
+    for m in reversed(rows):
+        out = MessageOut.model_validate(m)
+        out.author_code = code_map.get(m.author_id)
+        result.append(out)
+    return result
 
 
 @router.post("/channel/{channel_id}", response_model=MessageOut, status_code=201)
@@ -42,7 +56,8 @@ async def send_message(
     ch = db.get(Channel, channel_id)
     if not ch:
         raise HTTPException(404, "频道不存在")
-    get_member(ch.server_id, user, db)
+    member = get_member(ch.server_id, user, db)
+    author_code = member.member_code
 
     msg = Message(channel_id=channel_id, author_id=user.id, content=body.content)
     db.add(msg)
@@ -61,11 +76,14 @@ async def send_message(
             "channel_id": channel_id,
             "author_id": user.id,
             "author_name": user.display_name or user.username,
+            "author_code": author_code,
             "content": msg.content,
             "created_at": msg.created_at.isoformat(),
         },
     )
-    return MessageOut.model_validate(msg)
+    out = MessageOut.model_validate(msg)
+    out.author_code = author_code
+    return out
 
 
 @router.delete("/{message_id}", status_code=204)

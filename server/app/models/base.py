@@ -1,5 +1,7 @@
 """ORM 模型"""
 import enum
+import secrets
+import string
 import uuid
 from datetime import datetime, timezone
 
@@ -71,10 +73,33 @@ class Member(Base):
     server_id: Mapped[str] = mapped_column(String(32), ForeignKey("servers.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[MemberRole] = mapped_column(Enum(MemberRole), default=MemberRole.MEMBER)
+    # 服务器内唯一成员 ID：普通成员 C-、管理员/服主 O-、机器人 Bot-
+    member_code: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     server: Mapped["Server"] = relationship(back_populates="members")
     user: Mapped["User"] = relationship(back_populates="memberships")
+
+
+# 去掉易混淆字符 0 O 1 I，保证 ID 易读易抄
+_MEMBER_CODE_ALPHABET = "".join(
+    c for c in string.ascii_uppercase + string.digits if c not in "0O1I"
+)
+
+
+def generate_member_code(prefix: str) -> str:
+    """生成一个形如 C-8F3K2A / O-4D9X2P / Bot-XXXXXX 的成员 ID。"""
+    suffix = "".join(secrets.choice(_MEMBER_CODE_ALPHABET) for _ in range(6))
+    return f"{prefix}-{suffix}"
+
+
+def member_code_prefix(account_type: AccountType, role: MemberRole) -> str:
+    """按账号类型与角色决定成员 ID 前缀。"""
+    if account_type == AccountType.BOT:
+        return "Bot"
+    if role in (MemberRole.OWNER, MemberRole.ADMIN):
+        return "O"
+    return "C"
 
 
 class ChannelType(str, enum.Enum):

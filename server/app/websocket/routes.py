@@ -17,6 +17,13 @@ async def channel_ws(ws: WebSocket, channel_id: str, token: str = ""):
     # 客户端拿不到 4401/4403/4404 这些业务码。
     await ws.accept()
 
+    # 安全：优先从 Authorization header 读取 token，避免 token 出现在 URL
+    # 里被访问日志、代理日志记录。query 参数仅作向后兼容。
+    if not token:
+        auth = ws.headers.get("authorization", "")
+        if auth.startswith("Bearer "):
+            token = auth[len("Bearer "):]
+
     payload = decode_token(token) if token else None
     if not payload or "sub" not in payload:
         await ws.close(code=4401, reason="unauthorized")
@@ -39,6 +46,7 @@ async def channel_ws(ws: WebSocket, channel_id: str, token: str = ""):
             await ws.close(code=4403, reason="not a member")
             return
         user_id, user_name = user.id, (user.display_name or user.username)
+        user_code = member.member_code
     finally:
         db.close()
 
@@ -80,6 +88,7 @@ async def channel_ws(ws: WebSocket, channel_id: str, token: str = ""):
                     "channel_id": channel_id,
                     "author_id": user_id,
                     "author_name": user_name,
+                    "author_code": user_code,
                     "content": content,
                     "created_at": msg.created_at.isoformat(),
                 }

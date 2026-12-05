@@ -91,6 +91,7 @@ class Message {
     required this.content,
     required this.createdAt,
     this.authorName,
+    this.authorCode,
     this.pending = false,
     this.failed = false,
   });
@@ -101,6 +102,7 @@ class Message {
   final String content;
   final DateTime createdAt;
   final String? authorName;
+  final String? authorCode;
   final bool pending;
   final bool failed;
 
@@ -111,6 +113,7 @@ class Message {
         content: content,
         createdAt: createdAt,
         authorName: authorName,
+        authorCode: authorCode,
         pending: pending ?? this.pending,
         failed: failed ?? this.failed,
       );
@@ -123,5 +126,6 @@ class Message {
         createdAt: DateTime.tryParse((j['created_at'] as String?) ?? '')?.toLocal() ??
             DateTime.now(),
         authorName: authorName ?? j['author_name'] as String?,
+        authorCode: j['author_code'] as String?,
       );
 }

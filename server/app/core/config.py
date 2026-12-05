@@ -2,6 +2,9 @@
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# 默认密钥。生产环境（debug=False）禁止使用，否则任何人可伪造 JWT。
+DEFAULT_SECRET_KEY = "CHANGE-ME-IN-PRODUCTION-USE-A-RANDOM-64-CHAR-STRING"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="BOTCHAT_", extra="ignore")
@@ -16,7 +19,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./botchat.db"
 
     # JWT
-    secret_key: str = "CHANGE-ME-IN-PRODUCTION-USE-A-RANDOM-64-CHAR-STRING"
+    secret_key: str = DEFAULT_SECRET_KEY
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 天
 

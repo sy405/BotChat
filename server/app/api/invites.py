@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
 from ..core.database import get_db
+from ..core.member_code import allocate_member_code
 from ..models.base import Invite, Member, MemberRole, Server, User
 from ..schemas import InviteOut, JoinRequest, ServerOut
 from .deps import get_current_user, get_member
@@ -62,7 +63,12 @@ def join_by_invite(
     if exists:
         raise HTTPException(409, "你已经是该服务器成员")
 
-    db.add(Member(server_id=inv.server_id, user_id=user.id, role=MemberRole.MEMBER))
+    db.add(Member(
+        server_id=inv.server_id,
+        user_id=user.id,
+        role=MemberRole.MEMBER,
+        member_code=allocate_member_code(db, inv.server_id, user.account_type, MemberRole.MEMBER),
+    ))
     inv.uses += 1
     db.commit()
 

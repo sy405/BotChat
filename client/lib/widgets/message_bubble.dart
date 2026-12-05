@@ -33,7 +33,9 @@ class MessageBubble extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 6, bottom: 3),
                 child: Text(
-                  message.authorName ?? message.authorId.substring(0, 6),
+                  message.authorCode != null
+                      ? '${message.authorName ?? message.authorId.substring(0, 6)} · ${message.authorCode}'
+                      : (message.authorName ?? message.authorId.substring(0, 6)),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,

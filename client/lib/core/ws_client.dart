@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api_client.dart';
@@ -42,8 +43,7 @@ class ChannelSocket {
   }
 
   String get _url {
-    final token = api.token ?? '';
-    return '${api.wsBase}/ws/channel/$channelId?token=${Uri.encodeComponent(token)}';
+    return '${api.wsBase}/ws/channel/$channelId';
   }
 
   void connect() {
@@ -52,7 +52,11 @@ class ChannelSocket {
     _teardown();
     _setStatus(_attempt == 0 ? WsStatus.connecting : WsStatus.reconnecting);
     try {
-      final ch = WebSocketChannel.connect(Uri.parse(_url));
+      // token 通过 Authorization header 传递，避免出现在 URL 被日志记录
+      final ch = IOWebSocketChannel.connect(
+        Uri.parse(_url),
+        headers: {'Authorization': 'Bearer ${api.token ?? ''}'},
+      );
       _ch = ch;
       _sub = ch.stream.listen(
         (raw) {
