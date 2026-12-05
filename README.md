@@ -279,4 +279,19 @@ Current status: server **15/15**, client **13/13** (8 unit + 5 live, including r
 
 ## License
 
-No license has been chosen yet. Treat the code as all-rights-reserved until one is added.
+Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE).
+
+In short: you are free to use, modify and redistribute this code, including for
+commercial purposes, provided you keep the copyright and attribution notices intact
+and state clearly what you changed. Comes with no warranty.
+
+## A note on how this was built
+
+Most of this codebase was written with heavy AI assistance — an LLM pair-programming
+session, steered by a human who specified the architecture, reviewed every step and
+fixed what the model got wrong. It is not a throwaway prototype: the server has 15
+end-to-end tests, the client has live HTTP/WebSocket integration tests against a real
+server, and the two genuine bugs found during development are documented in the commit
+history.
+
+Read the code before you deploy it. Especially the security-relevant parts.
