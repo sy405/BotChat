@@ -1,0 +1,74 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 一条已保存的服务器连接（地址 + 该服务器上登录过的账号 token）
+class SavedServer {
+  SavedServer({
+    required this.baseUrl,
+    required this.name,
+    this.token,
+    this.username,
+    this.userId,
+  });
+
+  final String baseUrl;
+  String name;
+  String? token;
+  String? username;
+  String? userId;
+
+  bool get hasSession => token != null && token!.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'baseUrl': baseUrl,
+        'name': name,
+        'token': token,
+        'username': username,
+        'userId': userId,
+      };
+
+  factory SavedServer.fromJson(Map<String, dynamic> j) => SavedServer(
+        baseUrl: j['baseUrl'] as String,
+        name: (j['name'] as String?) ?? j['baseUrl'] as String,
+        token: j['token'] as String?,
+        username: j['username'] as String?,
+        userId: j['userId'] as String?,
+      );
+}
+
+/// 轻量本地存储：服务器列表 + 各服务器登录态 + 上次打开的服务器
+class LocalStore {
+  static const _kServers = 'botchat.servers.v1';
+  static const _kLast = 'botchat.lastServer.v1';
+
+  Future<List<SavedServer>> loadServers() async {
+    final sp = await SharedPreferences.getInstance();
+    final raw = sp.getString(_kServers);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => SavedServer.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveServers(List<SavedServer> servers) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(
+        _kServers, jsonEncode(servers.map((e) => e.toJson()).toList()));
+  }
+
+  Future<String?> loadLastServer() async {
+    final sp = await SharedPreferences.getInstance();
+    return sp.getString(_kLast);
+  }
+
+  Future<void> saveLastServer(String baseUrl) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_kLast, baseUrl);
+  }
+}

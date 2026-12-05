@@ -1,0 +1,104 @@
+"""Pydantic 请求/响应模型"""
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from .models.base import AccountType, ChannelType, MemberRole
+
+
+# ---------- Auth ----------
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=2, max_length=32)
+    password: str = Field(min_length=8, max_length=128)
+    email: EmailStr | None = None
+    display_name: str | None = Field(default=None, max_length=64)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: "UserOut"
+
+
+# ---------- User ----------
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    username: str
+    display_name: str | None = None
+    avatar_url: str | None = None
+    account_type: AccountType
+    created_at: datetime
+
+
+# ---------- Server ----------
+class ServerCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    description: str | None = None
+
+
+class ServerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    description: str | None = None
+    owner_id: str
+    is_public: bool
+    created_at: datetime
+
+
+# ---------- Channel ----------
+class ChannelCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    topic: str | None = None
+
+
+class ChannelOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    server_id: str
+    name: str
+    topic: str | None = None
+    channel_type: ChannelType
+    position: int
+
+
+# ---------- Message ----------
+class MessageCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    channel_id: str
+    author_id: str
+    content: str
+    created_at: datetime
+
+
+# ---------- Invite ----------
+class InviteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    server_id: str
+    max_uses: int
+    uses: int
+    expires_at: datetime | None = None
+
+
+class JoinRequest(BaseModel):
+    code: str
+
+
+TokenResponse.model_rebuild()

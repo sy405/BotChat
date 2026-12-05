@@ -1,0 +1,68 @@
+# ---------- Flutter / Dart ----------
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# 平台生成文件
+client/android/.gradle/
+client/android/local.properties
+client/android/key.properties
+client/ios/Pods/
+client/linux/flutter/ephemeral/
+client/windows/flutter/ephemeral/
+client/macos/Flutter/ephemeral/
+**/generated_plugin_registrant.*
+**/generated_plugins.cmake
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ---------- 数据与运行时 ----------
+*.db
+*.db.bak*
+*.sqlite
+data/
+.logs/
+*.log
+
+# ---------- 密钥（绝不入库）----------
+.env
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+
+# ---------- 构建暂存 ----------
+.stage/
+release/**/BotChat/
+release/**/*.apk
+release/**/*.tar.gz
+release/**/*.zip
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# �������̱���
+.lib_backup/
+**/.lib_backup/
+.pubspec_backup
+**/.stage/

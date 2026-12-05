@@ -1,0 +1,418 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/api_client.dart';
+import '../core/storage.dart';
+import '../core/ws_client.dart';
+import '../models/models.dart';
+
+/// 全局会话状态：多服务器管理 + 当前服务器/频道/消息/实时连接
+class AppState extends ChangeNotifier {
+  final LocalStore _store = LocalStore();
+
+  List<SavedServer> savedServers = [];
+  SavedServer? current;
+  ApiClient? api;
+  User? me;
+
+  List<ChatServer> guilds = [];
+  List<Channel> channels = [];
+  ChatServer? activeServer;
+  Channel? activeChannel;
+  List<Message> messages = [];
+
+  ChannelSocket? _socket;
+  StreamSubscription<WsEvent>? _evtSub;
+  StreamSubscription<WsStatus>? _statusSub;
+
+  WsStatus wsStatus = WsStatus.idle;
+  int online = 0;
+  bool busy = false;
+  String? error;
+  bool booted = false;
+
+  bool get loggedIn => me != null;
+  bool get hasChannel => activeChannel != null;
+
+  // ---------------- 启动 ----------------
+  Future<void> bootstrap() async {
+    savedServers = await _store.loadServers();
+    booted = true;
+    notifyListeners();
+
+    final last = await _store.loadLastServer();
+    if (last != null) {
+      final match = savedServers.where((s) => s.baseUrl == last);
+      if (match.isNotEmpty && match.first.hasSession) {
+        await openServer(match.first, silent: true);
+      }
+    }
+  }
+
+  // ---------------- 服务器（已保存的连接） ----------------
+  Future<SavedServer> addServer(String rawUrl, {String? name}) async {
+    final url = ApiClient.normalize(rawUrl);
+    if (url.isEmpty) throw ApiException(0, '服务器地址不能为空');
+
+    // 先探活，确认是可用的 Bot Chat 服务端
+    final probe = ApiClient(url);
+    await probe.health();
+
+    final existing = savedServers.where((s) => s.baseUrl == url);
+    if (existing.isNotEmpty) {
+      return existing.first;
+    }
+    final s = SavedServer(baseUrl: url, name: name?.trim().isNotEmpty == true ? name!.trim() : url);
+    savedServers = [...savedServers, s];
+    await _store.saveServers(savedServers);
+    notifyListeners();
+    return s;
+  }
+
+  Future<void> removeServer(SavedServer s) async {
+    savedServers = savedServers.where((e) => e.baseUrl != s.baseUrl).toList();
+    await _store.saveServers(savedServers);
+    if (current?.baseUrl == s.baseUrl) {
+      await closeSession();
+    }
+    notifyListeners();
+  }
+
+  // ---------------- 打开 / 关闭会话 ----------------
+  Future<void> openServer(SavedServer s, {bool silent = false}) async {
+    current = s;
+    api = ApiClient(s.baseUrl, token: s.token);
+    me = s.userId == null ? null : null;
+    error = null;
+    if (!silent) {
+      _safeNotify();
+    }
+    if (!s.hasSession) {
+      me = null;
+      notifyListeners();
+      return;
+    }
+    try {
+      await refreshMe();
+      await loadGuilds();
+      await _store.saveLastServer(s.baseUrl);
+    } on UnauthorizedException {
+      // token 过期：退回登录页
+      s.token = null;
+      await _store.saveServers(savedServers);
+      me = null;
+      notifyListeners();
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> closeSession() async {
+    _socket?.dispose();
+    _socket = null;
+    await _evtSub?.cancel();
+    await _statusSub?.cancel();
+    _evtSub = null;
+    _statusSub = null;
+    api = null;
+    me = null;
+    current = null;
+    guilds = [];
+    channels = [];
+    activeServer = null;
+    activeChannel = null;
+    messages = [];
+    wsStatus = WsStatus.idle;
+    online = 0;
+    notifyListeners();
+  }
+
+  Future<void> refreshMe() async {
+    if (api == null) return;
+    final j = await api!.me();
+    me = User.fromJson(j);
+    if (current != null) {
+      current!.userId = me!.id;
+      current!.username = me!.username;
+      current!.token = api!.token;
+      await _store.saveServers(savedServers);
+    }
+    notifyListeners();
+  }
+
+  // ---------------- 认证 ----------------
+  Future<void> login(String username, String password) async {
+    _runBusy(() async {
+      final data = await api!.login(username: username, password: password);
+      me = User.fromJson(data['user'] as Map<String, dynamic>);
+      current!
+        ..token = api!.token
+        ..username = me!.username
+        ..userId = me!.id;
+      await _store.saveServers(savedServers);
+      await loadGuilds();
+      await _store.saveLastServer(current!.baseUrl);
+    });
+    await _awaitBusy();
+  }
+
+  Future<void> register(String username, String password,
+      {String? email, String? displayName}) async {
+    _runBusy(() async {
+      final data = await api!.register(
+          username: username,
+          password: password,
+          email: email,
+          displayName: displayName);
+      me = User.fromJson(data['user'] as Map<String, dynamic>);
+      current!
+        ..token = api!.token
+        ..username = me!.username
+        ..userId = me!.id;
+      await _store.saveServers(savedServers);
+      await loadGuilds();
+      await _store.saveLastServer(current!.baseUrl);
+    });
+    await _awaitBusy();
+  }
+
+  Future<void> logout() async {
+    if (current != null) {
+      current!.token = null;
+      current!.userId = null;
+      current!.username = null;
+      await _store.saveServers(savedServers);
+    }
+    await closeSession();
+  }
+
+  // ---------------- 服务器 / 频道 ----------------
+  Future<void> loadGuilds() async {
+    if (api == null) return;
+    final list = await api!.listServers();
+    guilds = list
+        .map((e) => ChatServer.fromJson(e as Map<String, dynamic>))
+        .toList();
+    if (guilds.isNotEmpty) {
+      final keep = activeServer == null
+          ? null
+          : guilds.where((g) => g.id == activeServer!.id);
+      final target = (keep != null && keep.isNotEmpty) ? keep.first : guilds.first;
+      await selectServer(target);
+    } else {
+      channels = [];
+      activeServer = null;
+      activeChannel = null;
+    }
+    notifyListeners();
+  }
+
+  Future<void> selectServer(ChatServer s) async {
+    activeServer = s;
+    channels = [];
+    activeChannel = null;
+    messages = [];
+    notifyListeners();
+    final list = await api!.listChannels(s.id);
+    channels =
+        list.map((e) => Channel.fromJson(e as Map<String, dynamic>)).toList();
+    notifyListeners();
+    if (channels.isNotEmpty) {
+      await selectChannel(channels.first);
+    }
+  }
+
+  Future<void> createServer(String name, {String? description}) async {
+    _runBusy(() async {
+      final j = await api!.createServer(name, description: description);
+      final created = ChatServer.fromJson(j);
+      await loadGuilds();
+      final m = guilds.where((g) => g.id == created.id);
+      if (m.isNotEmpty) await selectServer(m.first);
+    });
+    await _awaitBusy();
+  }
+
+  Future<void> createChannel(String name, {String? topic}) async {
+    if (activeServer == null) return;
+    _runBusy(() async {
+      await api!.createChannel(activeServer!.id, name, topic: topic);
+      final list = await api!.listChannels(activeServer!.id);
+      channels =
+          list.map((e) => Channel.fromJson(e as Map<String, dynamic>)).toList();
+      notifyListeners();
+    });
+    await _awaitBusy();
+  }
+
+  Future<void> selectChannel(Channel c) async {
+    activeChannel = c;
+    messages = [];
+    online = 0;
+    notifyListeners();
+
+    await _loadHistory();
+    _connectSocket();
+  }
+
+  Future<void> _loadHistory() async {
+    if (api == null || activeChannel == null) return;
+    try {
+      final list = await api!.listMessages(activeChannel!.id, limit: 50);
+      messages = list
+          .map((e) => Message.fromJson(e as Map<String, dynamic>,
+              authorName: null))
+          .toList();
+      notifyListeners();
+    } catch (e) {
+      error = '加载历史消息失败：$e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadOlder() async {
+    if (api == null || activeChannel == null || messages.isEmpty) return;
+    final oldest = messages.first;
+    try {
+      final list = await api!.listMessages(activeChannel!.id,
+          limit: 50, before: oldest.id);
+      final older = list
+          .map((e) => Message.fromJson(e as Map<String, dynamic>))
+          .toList();
+      messages = [...older, ...messages];
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  // ---------------- 实时 ----------------
+  void _connectSocket() {
+    _socket?.dispose();
+    _evtSub?.cancel();
+    _statusSub?.cancel();
+    if (api == null || activeChannel == null) return;
+
+    final sock = ChannelSocket(api: api!, channelId: activeChannel!.id);
+    _socket = sock;
+    wsStatus = WsStatus.connecting;
+    notifyListeners();
+
+    _statusSub = sock.statusStream.listen((s) {
+      wsStatus = s;
+      notifyListeners();
+    });
+    _evtSub = sock.events.listen((evt) {
+      switch (evt.type) {
+        case 'ready':
+          online = (evt.data['online'] as num?)?.toInt() ?? 1;
+          notifyListeners();
+        case 'message':
+          final m = Message.fromJson(evt.data);
+          if (!messages.any((x) => x.id == m.id)) {
+            messages = [...messages, m];
+            notifyListeners();
+          }
+        case 'error':
+          error = (evt.data['detail'] as String?) ?? '实时通道错误';
+          notifyListeners();
+      }
+    });
+    sock.connect();
+  }
+
+  void reconnect() {
+    if (_socket != null && wsStatus != WsStatus.connected) {
+      _socket!.connect();
+    }
+  }
+
+  /// 发消息：实时通道可用走 WS，否则退回 HTTP
+  Future<void> sendMessage(String text) async {
+    final content = text.trim();
+    if (content.isEmpty || activeChannel == null || api == null) return;
+
+    if (_socket != null && wsStatus == WsStatus.connected) {
+      _socket!.sendMessage(content);
+      return;
+    }
+    try {
+      final j = await api!.sendMessage(activeChannel!.id, content);
+      final m = Message.fromJson(j, authorName: me?.name);
+      messages = [...messages, m];
+      notifyListeners();
+    } catch (e) {
+      error = '发送失败：$e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteMessage(Message m) async {
+    if (api == null) return;
+    try {
+      await api!.deleteMessage(m.id);
+      messages = messages.where((x) => x.id != m.id).toList();
+      notifyListeners();
+    } catch (e) {
+      error = '删除失败：$e';
+      notifyListeners();
+    }
+  }
+
+  // ---------------- 邀请 ----------------
+  Future<String> createInvite() async {
+    if (api == null || activeServer == null) {
+      throw ApiException(0, '请先选择服务器');
+    }
+    final j = await api!.createInvite(activeServer!.id);
+    return j['code'] as String;
+  }
+
+  Future<void> joinByInvite(String code) async {
+    _runBusy(() async {
+      await api!.joinByInvite(code.trim());
+      await loadGuilds();
+    });
+    await _awaitBusy();
+  }
+
+  // ---------------- 工具 ----------------
+  void _runBusy(Future<void> Function() fn) {
+    busy = true;
+    error = null;
+    notifyListeners();
+    _busyFutures.add(fn());
+  }
+
+  final List<Future<void>> _busyFutures = [];
+
+  Future<void> _awaitBusy() async {
+    if (_busyFutures.isEmpty) return;
+    final f = _busyFutures.removeAt(0);
+    try {
+      await f;
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  void clearError() {
+    error = null;
+    notifyListeners();
+  }
+
+  void _safeNotify() {
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _socket?.dispose();
+    _evtSub?.cancel();
+    _statusSub?.cancel();
+    super.dispose();
+  }
+}

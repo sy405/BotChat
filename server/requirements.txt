@@ -1,0 +1,16 @@
+# Bot Chat 服务端运行依赖（Python 3.13 实测通过）
+fastapi==0.165.1
+starlette==1.10.0
+uvicorn==0.55.0
+SQLAlchemy==2.1.10
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-jose==3.5.0
+passlib==1.9.6
+argon2-cffi==25.1.0
+email-validator==2.4.0
+python-multipart==0.0.34
+
+# 测试与 WebSocket 客户端（scripts/test_server.py）
+httpx==0.28.1
+websockets==17.4

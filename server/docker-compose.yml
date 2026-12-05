@@ -1,0 +1,34 @@
+# Bot Chat 服务端 · Docker Compose
+#
+# 用法：
+#   1. cp .env.example .env   然后改 BOTCHAT_SECRET_KEY
+#   2. docker compose up -d
+#   3. curl http://127.0.0.1:8765/health
+#
+# 说明：
+#   - 8765 直接映射到宿主机，客户端填 http://服务器IP:8765
+#   - 数据库落在 ./data/botchat.db，删容器不丢数据
+#   - mem_limit 400M：与其他服务共存时防止 OOM 拖死邻居
+
+services:
+  botchat:
+    build: .
+    image: botchat/server:0.1.0
+    container_name: botchat
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      # 生产务必改掉；不设则用镜像内默认值（重启后 token 全失效）
+      BOTCHAT_SECRET_KEY: ${BOTCHAT_SECRET_KEY:-CHANGE-ME-PLEASE-SET-A-RANDOM-64-CHAR-STRING}
+      BOTCHAT_DATABASE_URL: sqlite:////data/botchat.db
+      BOTCHAT_DEBUG: "false"
+    volumes:
+      - ./data:/data
+    mem_limit: 400m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

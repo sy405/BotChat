@@ -1,0 +1,282 @@
+# Bot Chat
+
+![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows%20%7C%20Linux-informational)
+![Server](https://img.shields.io/badge/server-Python%203.11%2B-blue)
+![Client](https://img.shields.io/badge/client-Flutter%203.50-02569B)
+![License](https://img.shields.io/badge/license-TBD-lightgrey)
+
+**Self-hosted chat for people who don't want a central server.**
+
+Bot Chat is a decentralized chat platform. The client ships with the project; the server is yours. Spin one up on a VPS or a spare laptop, hand the address to the people you trust, and they connect. Servers are fully isolated from each other — separate accounts, separate channels, separate databases. There is no official "main" server you have to trust.
+
+It gives you a Discord-shaped experience on infrastructure you actually control, with room to plug in an AI bot later without handing your conversations to a third party.
+
+---
+
+## Features
+
+- **Multi-server client** — add any number of servers, switch between them at will, each with its own independent account
+- **Invite-only onboarding** — admins mint invite codes with usage limits and expiry; no code, no entry
+- **Real-time messaging** — WebSocket transport with a 25-second heartbeat and exponential-backoff reconnect (1s → 2s → 4s → 8s → 16s → 30s)
+- **Message history** — the last 50 messages on channel open, cursor pagination for older ones
+- **Role-based permissions** — `owner` > `admin` > `member`; unauthorized access is rejected with `403`
+- **Message recall** — soft delete, restricted to the author or an admin
+- **Three clients, one codebase** — Android, Windows and Linux are built from the same Dart source
+- **Automatic fallback sending** — if the socket is down, messages go out over plain HTTP instead of failing
+- **Docker one-liner** — `./deploy.sh` handles secrets, build, launch and health check
+- **AI-ready by design** — `AccountType.BOT` is reserved, but the chat core never depends on an AI service. Chat works fine with no bot installed.
+
+---
+
+## Architecture
+
+```
+┌──────────────────────┐        HTTPS / WSS        ┌─────────────────────────┐
+│   Flutter client     │ ────────────────────────► │   Your own server       │
+│   Android / Windows  │ ◄──────────────────────── │   FastAPI + SQLite      │
+│   Linux              │                           │   users · channels ·    │
+└──────────────────────┘                           │   messages · permissions│
+          │                                        └─────────────────────────┘
+          │  one client can hold                  │  optional
+          └────────────► server of a friend ◄──────┘  AI bot / plugins
+```
+
+Design rule: **the messaging core must never depend on the bot layer.** AstrBot, OpenAI, DeepSeek or anything else is an add-on, not a requirement.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Client | Flutter 3.50 / Dart 3.14 — `http`, `web_socket_channel`, `shared_preferences`, `provider` |
+| Server | Python 3.11+ / FastAPI / Starlette / uvicorn |
+| Database | SQLite + SQLAlchemy 2.x |
+| Auth | JWT (HS256, 7-day TTL) + Argon2 password hashing |
+| Realtime | WebSocket, in-process connection hub |
+| Reverse proxy | Caddy (optional, automatic HTTPS/WSS) |
+
+---
+
+## Quick start
+
+### 1. Run the server
+
+**Docker** (recommended — no Python needed):
+
+```bash
+tar -xzf BotChat-Server.tar.gz
+cd server
+chmod +x deploy.sh
+./deploy.sh
+```
+
+The script checks Docker, generates a random `SECRET_KEY`, builds the image, starts the container, waits for the health check and prints the address.
+
+**Manual, Linux / macOS:**
+
+```bash
+cd server
+chmod +x start.sh
+./start.sh
+```
+
+**Manual, Windows:** double-click `server\start.bat`. It creates a virtualenv and installs dependencies on first run.
+
+Verify either way:
+
+```bash
+curl http://127.0.0.1:8765/health
+# {"status":"ok","connections":0}
+```
+
+Interactive API docs: `http://127.0.0.1:8765/docs`
+
+### 2. Install a client
+
+| Platform | How |
+|---|---|
+| **Android** | Install `BotChat-0.1.0.apk` (Android 7.0 / API 24+). Allow installing from unknown sources. |
+| **Windows** | Copy the whole `BotChat` folder somewhere and run `BotChat.exe`. Keep the DLLs next to it. Needs the [VC++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) if `VCRUNTIME140.dll` is missing. |
+| **Linux** | `tar -xzf BotChat-Linux-x64.tar.gz && ./BotChat-Linux-x64/bot_chat`. Requires `libgtk-3-0`. |
+
+### 3. Connect
+
+In the client, choose **Add server** and enter:
+
+```
+http://<your-server-address>:8765
+```
+
+On the very first sign-up, that account becomes the server **owner** and receives a default server with a `general` channel — you can start typing immediately.
+
+> Using `127.0.0.1` only works when the client runs on the same machine as the server.
+> Phones on the same Wi-Fi need the LAN IP (e.g. `http://192.168.1.5:8765`).
+
+---
+
+## Server configuration
+
+Configuration comes from environment variables (or a `.env` file next to the app).
+
+| Variable | Default | Notes |
+|---|---|---|
+| `BOTCHAT_SECRET_KEY` | placeholder | **Change this in production.** With the default, anyone can forge tokens and a restart invalidates every session. |
+| `BOTCHAT_DATABASE_URL` | `sqlite:///./botchat.db` | Point at a persistent volume in Docker. |
+| `BOTCHAT_HOST` / `BOTCHAT_PORT` | `0.0.0.0` / `8000` | The start scripts bind `8765`. |
+| `BOTCHAT_DEBUG` | `false` | Enables SQL echo. |
+| `BOTCHAT_MAX_MESSAGE_LENGTH` | `4000` | Characters per message. |
+| `BOTCHAT_MAX_SERVERS_PER_USER` | `20` | Server creation limit per account. |
+| `BOTCHAT_INVITE_EXPIRE_HOURS` | `168` | Default invite lifetime. |
+
+Generate a key:
+
+```bash
+openssl rand -hex 32
+```
+
+---
+
+## Protocol
+
+Full reference: [`release/06-文档/01-协议与接口说明.md`](release/06-文档/01-协议与接口说明.md).
+
+### REST
+
+```
+GET    /                                    service info
+GET    /health                              health check
+
+POST   /api/auth/register                   → {access_token, user}
+POST   /api/auth/login                      → {access_token, user}
+GET    /api/auth/me
+
+GET    /api/servers                         servers you belong to
+POST   /api/servers                         create (auto-creates #general)
+GET    /api/servers/{id}
+GET    /api/servers/{id}/channels
+DELETE /api/servers/{id}                    owner only
+
+POST   /api/channels/server/{id}            admin+
+GET    /api/channels/{id}
+DELETE /api/channels/{id}                   admin+
+
+GET    /api/messages/channel/{id}?limit=&before=
+POST   /api/messages/channel/{id}
+DELETE /api/messages/{id}                   soft delete
+
+POST   /api/invites/server/{id}?max_uses=   admin+
+POST   /api/invites/join
+```
+
+All authenticated routes expect `Authorization: Bearer <token>`.
+Errors always look like `{"detail": "..."}`.
+
+### WebSocket
+
+```
+ws://<host>:8765/ws/channel/<channel_id>?token=<JWT>
+```
+
+| Direction | Event | Payload |
+|---|---|---|
+| server → client | `ready` | `{channel_id, online}` |
+| server → client | `message` | `{id, channel_id, author_id, author_name, content, created_at}` |
+| server → client | `pong` | — |
+| server → client | `error` | `{detail}` |
+| client → server | `ping` | — |
+| client → server | `message` | `{content}` |
+
+Close codes: `4401` unauthenticated · `4403` not a member · `4404` channel not found.
+
+---
+
+## Building from source
+
+```bash
+cd client
+flutter pub get
+
+flutter build apk --release        # Android  → build/app/outputs/flutter-apk/
+flutter build windows --release    # Windows  → build/windows/x64/runner/Release/
+flutter build linux --release      # Linux    → build/linux/x64/release/bundle/
+```
+
+Linux **cannot** be cross-compiled — build it on a Linux host.
+
+### Notes for builders in mainland China
+
+Out of the box the toolchain tries to reach Google services that are often unreachable:
+
+- Gradle distribution → point `android/gradle/wrapper/gradle-wrapper.properties` at a mirror
+- Maven artifacts → Aliyun mirrors are already configured in `settings.gradle.kts`
+- Dart packages → `PUB_HOSTED_URL=https://pub.flutter-io.cn` and `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`
+- Python packages → `pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt`
+
+Windows desktop builds additionally require **Developer Mode** (Flutter plugins need symlink support).
+
+Details and exact commands: [`release/06-文档/04-构建环境与复现.md`](release/06-文档/04-构建环境与复现.md).
+
+---
+
+## Project layout
+
+```
+.
+├── server/               FastAPI backend
+│   ├── app/
+│   │   ├── api/          auth · servers · channels · messages · invites
+│   │   ├── core/         config · database · security
+│   │   ├── models/       SQLAlchemy models
+│   │   └── websocket/    connection hub + routes
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   ├── deploy.sh         one-shot Docker deployment
+│   ├── start.sh          bare-metal launcher (Linux/macOS)
+│   └── start.bat         bare-metal launcher (Windows)
+├── client/               Flutter app (Android / Windows / Linux)
+│   ├── lib/
+│   │   ├── core/         api_client · ws_client · storage · theme
+│   │   ├── models/       User · ChatServer · Channel · Message
+│   │   ├── services/     app state (ChangeNotifier)
+│   │   ├── screens/      servers · login · home
+│   │   └── widgets/      message bubble · composer
+│   └── test/             unit tests + live integration tests
+├── scripts/              server end-to-end tests, restart-and-test pipeline
+├── docs/                 VPS deployment feasibility report
+└── release/              packaged deliverables and documentation
+```
+
+---
+
+## Testing
+
+```bash
+# Server — 15 end-to-end checks (spins up a cold database)
+pwsh -File scripts/run_tests.ps1
+
+# Client — pure unit tests
+cd client && flutter test
+
+# Client — real HTTP + WebSocket against a running server
+cd client && flutter test test/live_integration_test.dart
+```
+
+Current status: server **15/15**, client **13/13** (8 unit + 5 live, including reconnect behaviour and a full register → create server → send message → invite → join flow).
+
+---
+
+## Known limitations
+
+- **Text only.** No images, files or voice yet.
+- **No end-to-end encryption.** Messages are stored in plaintext in the server's SQLite file and protected only in transit (use HTTPS/WSS). Assume the server operator can read everything.
+- **Single worker only.** The WebSocket connection table lives in process memory, so running multiple uvicorn workers breaks broadcast. Scale-out needs a Redis pub/sub hub first.
+- **No migrations.** Tables are created with `create_all`; changing a model means rebuilding the database. Alembic is planned.
+- **Bots are not implemented.** `AccountType.BOT` exists as an enum only — no bot registration, token issuance or webhook.
+- **Pagination is by timestamp.** Two messages within the same second can be skipped when paging backwards.
+
+---
+
+## License
+
+No license has been chosen yet. Treat the code as all-rights-reserved until one is added.
