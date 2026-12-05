@@ -33,7 +33,7 @@ def list_messages(
 
 
 @router.post("/channel/{channel_id}", response_model=MessageOut, status_code=201)
-def send_message(
+async def send_message(
     channel_id: str,
     body: MessageCreate,
     user: User = Depends(get_current_user),
@@ -48,6 +48,23 @@ def send_message(
     db.add(msg)
     db.commit()
     db.refresh(msg)
+
+    # 关键：HTTP 发的消息也要广播到 WebSocket，
+    # 否则客户端在实时通道断开时降级用 HTTP 发送，其他人收不到。
+    from ..websocket.hub import hub
+
+    await hub.broadcast(
+        channel_id,
+        {
+            "type": "message",
+            "id": msg.id,
+            "channel_id": channel_id,
+            "author_id": user.id,
+            "author_name": user.display_name or user.username,
+            "content": msg.content,
+            "created_at": msg.created_at.isoformat(),
+        },
+    )
     return MessageOut.model_validate(msg)
 
 

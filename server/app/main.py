@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import auth, channels, invites, messages, servers
+from .api import auth, bots, channels, invites, messages, servers
 from .core.config import get_settings
 from .core.database import init_db
 from .websocket import routes as ws_routes
@@ -38,6 +38,7 @@ app.include_router(servers.router)
 app.include_router(channels.router)
 app.include_router(messages.router)
 app.include_router(invites.router)
+app.include_router(bots.router)
 app.include_router(ws_routes.router)
 
 
