@@ -3,7 +3,7 @@
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows%20%7C%20Linux-informational)
 ![Server](https://img.shields.io/badge/server-Python%203.11%2B-blue)
 ![Client](https://img.shields.io/badge/client-Flutter%203.50-02569B)
-![License](https://img.shields.io/badge/license-TBD-lightgrey)
+![License](https://img.shields.io/badge/license-Apache%202.0-blue)
 
 **Self-hosted chat for people who don't want a central server.**
 
@@ -24,7 +24,7 @@ It gives you a Discord-shaped experience on infrastructure you actually control,
 - **Three clients, one codebase** — Android, Windows and Linux are built from the same Dart source
 - **Automatic fallback sending** — if the socket is down, messages go out over plain HTTP instead of failing
 - **Docker one-liner** — `./deploy.sh` handles secrets, build, launch and health check
-- **AI-ready by design** — `AccountType.BOT` is reserved, but the chat core never depends on an AI service. Chat works fine with no bot installed.
+- **Bot accounts & SDK** — create bot accounts (`POST /api/bots`) and bridge them with the official Python SDK; the chat core never depends on an AI service, chat works fine with no bot installed
 
 ---
 
@@ -146,15 +146,18 @@ Full reference: [`release/06-文档/01-协议与接口说明.md`](release/06-文
 ```
 GET    /                                    service info
 GET    /health                              health check
+GET    /connect                             connection descriptor (server_id + fingerprint)
 
 POST   /api/auth/register                   → {access_token, user}
 POST   /api/auth/login                      → {access_token, user}
 GET    /api/auth/me
+PATCH  /api/auth/me                         update display_name / avatar_url
 
 GET    /api/servers                         servers you belong to
 POST   /api/servers                         create (auto-creates #general)
 GET    /api/servers/{id}
 GET    /api/servers/{id}/channels
+GET    /api/servers/{id}/members?q=         member list / search by name or ID
 DELETE /api/servers/{id}                    owner only
 
 POST   /api/channels/server/{id}            admin+
@@ -167,6 +170,10 @@ DELETE /api/messages/{id}                   soft delete
 
 POST   /api/invites/server/{id}?max_uses=   admin+
 POST   /api/invites/join
+
+POST   /api/bots                            create a bot account (admin+)
+GET    /api/bots                            list bots in my servers
+DELETE /api/bots/{id}                       delete a bot
 ```
 
 All authenticated routes expect `Authorization: Bearer <token>`.
@@ -175,8 +182,12 @@ Errors always look like `{"detail": "..."}`.
 ### WebSocket
 
 ```
-ws://<host>:8765/ws/channel/<channel_id>?token=<JWT>
+ws://<host>:8765/ws/channel/<channel_id>
 ```
+
+The JWT is sent in the `Authorization: Bearer <JWT>` header (not in the URL query
+string), so tokens don't leak into access logs. The query-param form is still
+accepted for backward compatibility.
 
 | Direction | Event | Payload |
 |---|---|---|
@@ -271,9 +282,7 @@ Current status: server **15/15**, client **13/13** (8 unit + 5 live, including r
 - **Text only.** No images, files or voice yet.
 - **No end-to-end encryption.** Messages are stored in plaintext in the server's SQLite file and protected only in transit (use HTTPS/WSS). Assume the server operator can read everything.
 - **Single worker only.** The WebSocket connection table lives in process memory, so running multiple uvicorn workers breaks broadcast. Scale-out needs a Redis pub/sub hub first.
-- **No migrations.** Tables are created with `create_all`; changing a model means rebuilding the database. Alembic is planned.
-- **Bots are not implemented.** `AccountType.BOT` exists as an enum only — no bot registration, token issuance or webhook.
-- **Pagination is by timestamp.** Two messages within the same second can be skipped when paging backwards.
+- **No database migrations.** Tables are created with `create_all`; changing a model means rebuilding the database. Alembic is planned.
 
 ---
 
