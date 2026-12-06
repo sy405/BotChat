@@ -6,7 +6,7 @@ from ..core.database import get_db
 from ..core.member_code import allocate_member_code
 from ..core.security import create_access_token, hash_password, verify_password
 from ..models.base import AccountType, Channel, ChannelType, Member, MemberRole, Server, User
-from ..schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from ..schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut, UserUpdate
 from .deps import get_current_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -71,4 +71,20 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
+    return UserOut.model_validate(user)
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(
+    body: UserUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """更新昵称 / 头像。None 表示不修改，空字符串表示清空。"""
+    if body.display_name is not None:
+        user.display_name = body.display_name.strip() or None
+    if body.avatar_url is not None:
+        user.avatar_url = body.avatar_url.strip() or None
+    db.commit()
+    db.refresh(user)
     return UserOut.model_validate(user)

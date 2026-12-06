@@ -76,9 +76,29 @@ async def channel_ws(ws: WebSocket, channel_id: str, token: str = ""):
                 await ws.send_json({"type": "error", "detail": "message too long"})
                 continue
 
+            client_msg_id = (data.get("client_msg_id") or "").strip() or None
+
             db = SessionLocal()
             try:
-                msg = Message(channel_id=channel_id, author_id=user_id, content=content)
+                # 幂等：同一 client_msg_id 已入库则跳过，不重复广播
+                if client_msg_id:
+                    dup = (
+                        db.query(Message)
+                        .filter(
+                            Message.channel_id == channel_id,
+                            Message.author_id == user_id,
+                            Message.client_msg_id == client_msg_id,
+                        )
+                        .first()
+                    )
+                    if dup:
+                        continue
+                msg = Message(
+                    channel_id=channel_id,
+                    author_id=user_id,
+                    content=content,
+                    client_msg_id=client_msg_id,
+                )
                 db.add(msg)
                 db.commit()
                 db.refresh(msg)

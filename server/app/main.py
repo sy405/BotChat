@@ -1,12 +1,13 @@
 """Bot Chat 服务端入口"""
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import auth, bots, channels, invites, messages, servers
 from .core.config import DEFAULT_SECRET_KEY, get_settings
 from .core.database import init_db
+from .core.instance import identity
 from .websocket import routes as ws_routes
 
 settings = get_settings()
@@ -51,6 +52,24 @@ app.include_router(ws_routes.router)
 @app.get("/")
 def root():
     return {"name": settings.app_name, "version": "0.1.0", "docs": "/docs"}
+
+
+@app.get("/connect")
+def connect_info(request: Request):
+    """连接描述：客户端据此识别服务器身份（跨地址迁移不变）并接入。"""
+    host = request.headers.get("host", "")
+    proto = request.headers.get("x-forwarded-proto", "")
+    scheme = "https" if proto == "https" else "http"
+    base = f"{scheme}://{host}" if host else ""
+    endpoints = [{"type": scheme, "url": base}] if base else []
+    return {
+        "protocol": "botchat",
+        "version": "1",
+        "server_id": identity.server_id,
+        "server_fingerprint": identity.fingerprint,
+        "name": settings.app_name,
+        "endpoints": endpoints,
+    }
 
 
 @app.get("/health")

@@ -79,6 +79,10 @@ class ApiClient {
           resp = await http
               .post(uri, headers: _headers, body: jsonEncode(body ?? {}))
               .timeout(timeout);
+        case 'PATCH':
+          resp = await http
+              .patch(uri, headers: _headers, body: jsonEncode(body ?? {}))
+              .timeout(timeout);
         case 'DELETE':
           resp = await http.delete(uri, headers: _headers).timeout(timeout);
         default:
@@ -143,6 +147,18 @@ class ApiClient {
 
   Future<Map<String, dynamic>> me() async =>
       await _send('GET', '/api/auth/me') as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateProfile({
+    String? displayName,
+    String? avatarUrl,
+  }) async {
+    final body = <String, dynamic>{
+      if (displayName != null) 'display_name': displayName,
+      if (avatarUrl != null) 'avatar_url': avatarUrl,
+    };
+    return await _send('PATCH', '/api/auth/me', body: body)
+        as Map<String, dynamic>;
+  }
 
   // ---------------- 服务器 ----------------
   Future<List<dynamic>> listServers() async =>

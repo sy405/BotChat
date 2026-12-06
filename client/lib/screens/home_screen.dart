@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/ws_client.dart';
 import '../models/models.dart';
 import '../services/app_state.dart';
+import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
 import '../widgets/message_bubble.dart';
 import 'servers_screen.dart';
@@ -142,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
               PopupMenuItem(value: 'join', child: Text('用邀请码加入服务器')),
               PopupMenuItem(value: 'new_server', child: Text('创建新服务器')),
               PopupMenuDivider(),
+              PopupMenuItem(value: 'profile', child: Text('编辑资料')),
               PopupMenuItem(value: 'switch', child: Text('切换服务器')),
               PopupMenuItem(value: 'logout', child: Text('退出登录')),
             ],
@@ -213,6 +215,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await _promptText('加入服务器', '邀请码', '粘贴邀请码', (t) => app.joinByInvite(t));
       case 'new_server':
         await _promptText('创建服务器', '服务器名称', '我的服务器', (t) => app.createServer(t));
+      case 'profile':
+        await _showProfileDialog(app);
       case 'switch':
         if (!mounted) return;
         await Navigator.pushReplacement(
@@ -223,6 +227,84 @@ class _HomeScreenState extends State<HomeScreen> {
         await Navigator.pushReplacement(
             context, MaterialPageRoute(builder: (_) => const ServersScreen()));
     }
+  }
+
+  Future<void> _showProfileDialog(AppState app) async {
+    final nameCtrl = TextEditingController(text: app.me?.displayName ?? '');
+    final avatarCtrl = TextEditingController(text: app.me?.avatarUrl ?? '');
+    String? err;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('编辑资料'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: '昵称',
+                  hintText: '显示给别人看的名字',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: avatarCtrl,
+                decoration: const InputDecoration(
+                  labelText: '头像 URL',
+                  hintText: 'https://…（可留空）',
+                ),
+              ),
+              if (err != null) ...[
+                const SizedBox(height: 12),
+                Text(err!,
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx),
+                child: const Text('取消')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setState(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        await app.updateProfile(
+                          displayName: nameCtrl.text.trim().isEmpty
+                              ? ''
+                              : nameCtrl.text.trim(),
+                          avatarUrl: avatarCtrl.text.trim().isEmpty
+                              ? ''
+                              : avatarCtrl.text.trim(),
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        setState(() {
+                          err = '$e';
+                          saving = false;
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _promptText(String title, String label, String hint,
@@ -430,6 +512,12 @@ class _ChannelPanel extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 18, 12, 12),
             child: Row(
               children: [
+                Avatar(
+                  name: app.me?.name ?? '',
+                  avatarUrl: app.me?.avatarUrl,
+                  radius: 20,
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

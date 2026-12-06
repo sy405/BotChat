@@ -26,6 +26,12 @@ class TokenResponse(BaseModel):
 
 
 # ---------- User ----------
+class UserUpdate(BaseModel):
+    """更新自己的资料。字段为 None 表示不修改；空字符串表示清空。"""
+    display_name: str | None = Field(default=None, max_length=64)
+    avatar_url: str | None = Field(default=None, max_length=512)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -85,6 +91,7 @@ class ChannelOut(BaseModel):
 # ---------- Message ----------
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
+    client_msg_id: str | None = Field(default=None, max_length=64)
 
 
 class MessageOut(BaseModel):

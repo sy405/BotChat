@@ -1,5 +1,6 @@
 """消息路由"""
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
@@ -27,8 +28,18 @@ def list_messages(
     if before:
         ref = db.get(Message, before)
         if ref:
-            q = q.filter(Message.created_at < ref.created_at)
-    rows = q.order_by(Message.created_at.desc()).limit(limit).all()
+            # 复合游标 (created_at, id)：同秒消息也不会翻页丢失
+            q = q.filter(
+                or_(
+                    Message.created_at < ref.created_at,
+                    (Message.created_at == ref.created_at) & (Message.id < ref.id),
+                )
+            )
+    rows = (
+        q.order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(limit)
+        .all()
+    )
 
     # 批量查作者在本服务器的成员 ID（C-/O-/Bot-）
     author_ids = [m.author_id for m in rows]
@@ -59,7 +70,28 @@ async def send_message(
     member = get_member(ch.server_id, user, db)
     author_code = member.member_code
 
-    msg = Message(channel_id=channel_id, author_id=user.id, content=body.content)
+    # 幂等：同一 client_msg_id 重复提交时返回已有消息，避免客户端重试产生重复
+    if body.client_msg_id:
+        existing = (
+            db.query(Message)
+            .filter(
+                Message.channel_id == channel_id,
+                Message.author_id == user.id,
+                Message.client_msg_id == body.client_msg_id,
+            )
+            .first()
+        )
+        if existing:
+            out = MessageOut.model_validate(existing)
+            out.author_code = author_code
+            return out
+
+    msg = Message(
+        channel_id=channel_id,
+        author_id=user.id,
+        content=body.content,
+        client_msg_id=body.client_msg_id,
+    )
     db.add(msg)
     db.commit()
     db.refresh(msg)

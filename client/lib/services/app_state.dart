@@ -142,6 +142,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 更新自己的昵称 / 头像。
+  Future<void> updateProfile({String? displayName, String? avatarUrl}) async {
+    if (api == null) return;
+    final j = await api!.updateProfile(
+      displayName: displayName,
+      avatarUrl: avatarUrl,
+    );
+    me = User.fromJson(j);
+    notifyListeners();
+  }
+
   // ---------------- 认证 ----------------
   Future<void> login(String username, String password) async {
     _runBusy(() async {
