@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.io.File
 
 plugins {
     id("com.android.application")
@@ -14,7 +15,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 // CI 通过环境变量注入签名材料（keystore 临时文件），无需写 key.properties。
-val envKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.let { java.io.File(it) }?.takeIf { it.exists() }
+val envKeystore: File? = System.getenv("ANDROID_KEYSTORE_PATH")?.let { File(it) }?.takeIf { it.exists() }
 
 android {
     namespace = "com.botchat.bot_chat"
