@@ -127,6 +127,7 @@ class JoinRequest(BaseModel):
 class SetupStatus(BaseModel):
     initialized: bool
     registration_mode: str
+    single_server_mode: bool = True
 
 
 class SetupOwnerRequest(BaseModel):

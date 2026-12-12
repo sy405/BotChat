@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # 初始化与注册
     # invite = 必须持邀请码注册；open = 允许自由注册（不推荐公网）；closed = 关闭注册
     registration_mode: Literal["invite", "open", "closed"] = "invite"
+    # 独立实例架构：一个实例只对应一套账号与一个服务器。
+    # 设为 false 仅用于迁移旧的多 Server 数据库或兼容测试。
+    single_server_mode: bool = True
     setup_token_expire_minutes: int = 30
 
     # 网络与代理

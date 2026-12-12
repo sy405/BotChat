@@ -2,6 +2,14 @@
 
 ## 0.2.0（2026-12-12）
 
+### Architecture (2026-12 decisions)
+- 独立实例架构：一个实例 = 一套账号 + 一个服务器；新增 `BOTCHAT_SINGLE_SERVER_MODE`（默认 true）。
+- 单实例模式下禁止创建第二个服务器（409）、禁止删除唯一服务器（409）。
+- 客户端保留多实例连接；多 Server 切换仅在旧 `multi-server-legacy` 库显示。
+- E2EE 方向确定（账号身份/加密身份分离、客户端密钥、单聊优先），**仅设计未实现**。
+- Android 新 applicationId `com.botchat.bot_chat.v2`；release 签名从 `key.properties` 注入。
+- 新增 `ARCHITECTURE.md`、`E2EE_DESIGN.md`、`VERIFICATION.md`；docs 更新。
+
 ### Added
 
 - 一次性初始化令牌与 `POST /api/setup/owner`；并发只允许一个 Owner；`app.cli rotate-setup-token` /

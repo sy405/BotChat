@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
             "features": {
                 "ws_auth": ["header", "ticket"],
                 "registration_mode": settings.registration_mode,
+                "architecture": "single-instance" if settings.single_server_mode else "multi-server-legacy",
                 "e2ee": False,
             },
         }

@@ -17,12 +17,24 @@ settings = get_settings()
 _ROLE_ORDER = {MemberRole.MEMBER: 0, MemberRole.ADMIN: 1, MemberRole.OWNER: 2}
 
 
+def _unique_server(db: Session) -> Server | None:
+    """独立实例架构：实例内只有一个服务器（按创建时间保留最早的一个）。"""
+    return db.query(Server).order_by(Server.created_at.asc()).first()
+
+
 @router.post("", response_model=ServerOut, status_code=201)
 def create_server(
     body: ServerCreate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if settings.single_server_mode:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "本实例采用独立账号架构：一个实例只有一个服务器。"
+            "客户端请通过“添加服务器”连接其他实例。",
+        )
+
     owned = db.query(Server).filter(Server.owner_id == user.id).count()
     if owned >= settings.max_servers_per_user:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "服务器数量已达上限")
@@ -49,6 +61,17 @@ def list_my_servers(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if settings.single_server_mode:
+        srv = _unique_server(db)
+        if not srv:
+            return []
+        member = (
+            db.query(Member)
+            .filter(Member.server_id == srv.id, Member.user_id == user.id)
+            .first()
+        )
+        return [ServerOut.model_validate(srv)] if member else []
+
     ids = [m.server_id for m in db.query(Member).filter(Member.user_id == user.id).all()]
     if not ids:
         return []
@@ -216,5 +239,11 @@ def delete_server(
         raise HTTPException(404, "服务器不存在")
     if srv.owner_id != user.id:
         raise HTTPException(403, "只有服务器所有者可以删除")
+    if settings.single_server_mode:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "本实例采用独立账号架构，不能删除唯一的服务器；"
+            "如需停用实例，请直接在服务器主机上停止服务并处理数据。",
+        )
     db.delete(srv)
     db.commit()

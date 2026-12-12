@@ -137,15 +137,16 @@ class _HomeScreenState extends State<HomeScreen> {
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             onSelected: (v) => _onMenu(v, app),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'new_channel', child: Text('创建频道')),
-              PopupMenuItem(value: 'invite', child: Text('生成邀请码')),
-              PopupMenuItem(value: 'join', child: Text('用邀请码加入服务器')),
-              PopupMenuItem(value: 'new_server', child: Text('创建新服务器')),
-              PopupMenuDivider(),
-              PopupMenuItem(value: 'profile', child: Text('编辑资料')),
-              PopupMenuItem(value: 'switch', child: Text('切换服务器')),
-              PopupMenuItem(value: 'logout', child: Text('退出登录')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'new_channel', child: Text('创建频道')),
+              const PopupMenuItem(value: 'invite', child: Text('生成邀请码')),
+              const PopupMenuItem(value: 'join', child: Text('用邀请码加入服务器')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'profile', child: Text('编辑资料')),
+              // 独立实例架构：每个实例只有一个服务器；只有旧的多 Server 库才显示切换
+              if (app.guilds.length > 1)
+                const PopupMenuItem(value: 'switch', child: Text('切换服务器')),
+              const PopupMenuItem(value: 'logout', child: Text('退出登录')),
             ],
           ),
         ],
@@ -213,8 +214,6 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case 'join':
         await _promptText('加入服务器', '邀请码', '粘贴邀请码', (t) => app.joinByInvite(t));
-      case 'new_server':
-        await _promptText('创建服务器', '服务器名称', '我的服务器', (t) => app.createServer(t));
       case 'profile':
         await _showProfileDialog(app);
       case 'switch':

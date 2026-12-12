@@ -18,6 +18,7 @@ os.environ["BOTCHAT_MESSAGE_RATE_LIMIT_PER_MINUTE"] = "100000"
 os.environ["BOTCHAT_SETUP_TOKEN_FILE"] = str(TEST_ROOT / "setup-token")
 os.environ["BOTCHAT_INSTANCE_FILE"] = str(TEST_ROOT / "instance.json")
 os.environ["BOTCHAT_REGISTRATION_MODE"] = "invite"
+os.environ["BOTCHAT_SINGLE_SERVER_MODE"] = "false"
 os.environ["BOTCHAT_EVENT_BUS"] = "memory"
 
 from fastapi.testclient import TestClient

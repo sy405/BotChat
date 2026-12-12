@@ -18,6 +18,8 @@ It gives you a Discord-shaped experience on infrastructure you actually control,
 > - Production startup refuses default/short JWT secrets; public HTTP is rejected when `BOTCHAT_REQUIRE_HTTPS=true`.
 > - REST and WebSocket messages go through one service; edits/deletes are broadcast as events.
 > - SQLite schema is managed by **Alembic**; startup migrates instead of silently recreating tables.
+> - **One instance = one account system + one server** (independent-instance architecture); the client connects to multiple instances, and there is no federation or shared account directory. See [ARCHITECTURE.md](ARCHITECTURE.md).
+> - Android 0.2.0 uses the new application ID `com.botchat.bot_chat.v2` with a new production signing key; E2EE is still **design-only** ([E2EE_DESIGN.md](E2EE_DESIGN.md), [VERIFICATION.md](VERIFICATION.md)).
 > - Details: [SECURITY.md](SECURITY.md), [DEPLOYMENT.md](DEPLOYMENT.md), [MIGRATION.md](MIGRATION.md), [ANDROID_SIGNING_MIGRATION.md](ANDROID_SIGNING_MIGRATION.md).
 
 ---

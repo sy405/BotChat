@@ -1,5 +1,41 @@
 # Android 签名与密钥迁移专项（0.2.0）
 
+## 0. 最终决议（2026-12-12，已执行）
+
+- **新 applicationId：`com.botchat.bot_chat.v2`**（已写入 `client/android/app/build.gradle.kts`；
+  Kotlin `namespace` 保持 `com.botchat.bot_chat`，不影响安装身份）。
+- **使用全新生产签名密钥**，由维护者在可信环境生成并离线备份；
+- **密钥与密码不得进入 Git、交付包、普通文档或 CI 日志**；
+- release 构建从 `client/android/key.properties` 读取签名信息（文件被 `.gitignore` 排除）；
+  缺失时构建出未签名 APK，**不得作为发布物**；
+- 旧版 0.1.0 与新包 applicationId 不同，可并存安装；旧包停止更新。
+- **验证状态：本环境未安装 Android SDK/Java，未构建、未真机验证**（见 `VERIFICATION.md`）。
+
+### 维护者生成新密钥（只在可信环境执行，AI 不生成、不接收）
+
+```bash
+keytool -genkeypair -v \
+  -keystore botchat-release-v2.keystore \
+  -alias botchat-v2 \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+- 密码通过交互式提示输入，不要写进命令、脚本、shell history 或 CI 日志；
+- 至少两份离线备份，放在物理/逻辑隔离的位置；
+- 把 keystore 的 Base64 放进 CI 受保护 Secret（如 `ANDROID_KEYSTORE_BASE64`），
+  密码、alias 分开保存；
+- 构建前运行 `python scripts/scan_secrets.py .`，发现 keystore/密码即阻断。
+
+### 旧版迁移说明
+
+1. 0.1.0 用户安装 `com.botchat.bot_chat.v2` 新包后，两个应用**并存**，不会覆盖旧包；
+2. 新包需要重新登录（服务端账号不变）；聊天记录在服务器，不会因换包丢失；
+3. 旧包不再接收更新；确认新包可正常使用后，再卸载旧包；
+4. 旧包本地只保存服务器地址与 token，卸载不会删除服务器数据；
+5. 服务端可以继续使用原实例数据库（0.2.0 自动迁移），不需要因 Android 包名改变而迁移数据；
+6. 发布公告必须写明：旧签名密钥已泄露、旧包停止更新、新包 applicationId 不同、
+   不要安装来源不明的“覆盖升级包”。
+
 > 本文只记录公开信息（证书 Subject、SHA-256 指纹、文件摘要、签名方案），
 > 不包含、也不得补充任何 keystore 密码、私钥或密钥库 Base64 内容。
 

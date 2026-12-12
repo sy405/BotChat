@@ -33,9 +33,11 @@ def setup_status(db: Session = Depends(get_db)):
     from ..core.config import get_settings
 
     state = db.get(AppState, 1)
+    settings = get_settings()
     return SetupStatus(
         initialized=bool(state and state.initialized_at),
-        registration_mode=get_settings().registration_mode,
+        registration_mode=settings.registration_mode,
+        single_server_mode=settings.single_server_mode,
     )
 
 

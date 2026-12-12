@@ -9,6 +9,15 @@
 
 多 Worker 的前提：`BOTCHAT_EVENT_BUS=redis`，否则启动直接拒绝（`BOTCHAT_WORKERS>1` 时）。
 
+## 零、实例边界（0.2.0 架构决议）
+
+**一个实例 = 一套独立账号 + 一个服务器 + 一份数据库。** 客户端可以连接多个实例，但实例之间不共享账号、token、邀请码，也不做联邦。
+
+- 默认 `BOTCHAT_SINGLE_SERVER_MODE=true`：创建第二个服务器返回 409，删除唯一服务器返回 409；
+- 旧的多 Server 数据库不会被自动删除，但单实例模式只展示最早创建的服务器；
+- 需要导出旧多 Server 数据时，临时设置 `BOTCHAT_SINGLE_SERVER_MODE=false`，处理完立即恢复；
+- 不要把 `servers` 表当作多租户：账号体系必须按实例隔离。详见 `ARCHITECTURE.md`。
+
 ## 一、Lite 部署（推荐）
 
 ### 1. 获取代码与依赖
@@ -144,6 +153,7 @@ python scripts/test_multiworker.py --base1 http://127.0.0.1:8771 \
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `BOTCHAT_SECRET_KEY` | 占位 | 生产必须随机 32+ 字符，否则拒绝启动 |
+| `BOTCHAT_SINGLE_SERVER_MODE` | `true` | 一个实例只允许一个服务器；false 仅用于迁移旧库 |
 | `BOTCHAT_DATABASE_URL` | `sqlite:///./botchat.db` | SQLite 文件路径 |
 | `BOTCHAT_REGISTRATION_MODE` | `invite` | invite/open/closed |
 | `BOTCHAT_REQUIRE_HTTPS` | `false` | 生产公网设为 true |
