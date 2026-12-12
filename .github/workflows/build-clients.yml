@@ -61,14 +61,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Add Git usr/bin to PATH
+      - name: Setup Flutter
         shell: pwsh
-        run: '"C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append'
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: "3.50.3"
-          cache: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri 'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.3-stable.zip' -OutFile "$env:RUNNER_TEMP\flutter.zip"
+          Expand-Archive "$env:RUNNER_TEMP\flutter.zip" -DestinationPath C:\flutter
+          "C:\flutter\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Pub get
         working-directory: client
         run: flutter pub get
