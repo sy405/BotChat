@@ -27,7 +27,7 @@ jobs:
 
       - name: Build debug APK (arm64)
         working-directory: client
-        run: flutter build apk --debug --target-platform android-arm64
+        run: flutter build apk --debug --target-platform android-arm64 --dart-define=BOTCHAT_ALLOW_INSECURE_HTTP=true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
