@@ -115,6 +115,43 @@ cd server
 注意：`docker-compose.yml` 中的 `BOTCHAT_SECRET_KEY` 未设置时 compose 会直接报错，
 这是有意的安全默认值。
 
+初始化 Owner（容器启动后）：
+
+```bash
+TOKEN=$(cat data/.setup-token)
+curl -s -X POST http://127.0.0.1:8765/api/setup/owner \
+  -H "Content-Type: application/json" \
+  -d "{\"token\":\"$TOKEN\",\"username\":\"admin\",\"password\":\"<强密码>\"}"
+```
+
+### Docker + Scalable 模式（可选）
+
+仓库提供 `docker-compose.scalable.yml`（Redis + 2 Worker）：
+
+```bash
+cd server
+# 复用同一份 .env（SECRET_KEY、REQUIRE_HTTPS、TRUSTED_PROXIES 等）
+docker compose -f docker-compose.scalable.yml up -d --build
+```
+
+约束与说明：
+
+- 容器内是 2 个 uvicorn Worker，每个进程有自己的 WebSocket 连接表；
+- 通过 Redis Pub/Sub 跨 Worker 广播，消息仍先落库，Redis 不作为持久存储；
+- SQLite 仍是单文件（WAL + busy_timeout），适合中小规模；更高并发建议后续接 PostgreSQL；
+- 多 Worker 下内存限流各自独立，不能当作全局配额；
+- 端口仍只绑定 `127.0.0.1`，公网走 Caddy/Nginx HTTPS；
+- `docker-compose.scalable.yml` 的 `BOTCHAT_WORKERS=2` 只是启动校验，真正的 worker 数由容器
+  `command` 的 `--workers 2` 决定。
+
+### Docker 升级与数据
+
+- 数据卷：`./data`（数据库、`.setup-token`、`.instance.json`）；
+- 升级：备份 `./data` 后 `docker compose up -d --build`，启动时自动 Alembic 迁移；
+- 不要用 `docker compose down -v`，会删除数据卷；
+- 备份建议在宿主机执行 `scripts/backup.sh`（指向 `./data/botchat.db`），或在容器内用
+  SQLite backup API 生成一致副本。
+
 ## 四、Scalable 模式（Redis + 多 Worker）
 
 ```bash

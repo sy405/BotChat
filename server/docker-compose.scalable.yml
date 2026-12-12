@@ -1,0 +1,42 @@
+# Bot Chat · Scalable 模式（Redis + 多 Worker）
+# 用法：docker compose -f docker-compose.scalable.yml up -d --build
+# 注意：SQLite 仍是单文件，适合中小规模；更大规模请换 PostgreSQL（尚未实现）。
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no"]
+    # 不映射端口，只在 compose 内网可达
+
+  botchat:
+    build: .
+    image: botchat/server:0.2.0
+    container_name: botchat
+    restart: unless-stopped
+    depends_on:
+      - redis
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      BOTCHAT_SECRET_KEY: "${BOTCHAT_SECRET_KEY:?请先在 .env 中设置随机 BOTCHAT_SECRET_KEY}"
+      BOTCHAT_DATABASE_URL: sqlite:////data/botchat.db
+      BOTCHAT_SETUP_TOKEN_FILE: /data/.setup-token
+      BOTCHAT_INSTANCE_FILE: /data/.instance.json
+      BOTCHAT_DEBUG: "false"
+      BOTCHAT_REGISTRATION_MODE: "${BOTCHAT_REGISTRATION_MODE:-invite}"
+      BOTCHAT_REQUIRE_HTTPS: "${BOTCHAT_REQUIRE_HTTPS:-false}"
+      BOTCHAT_TRUSTED_PROXIES: "${BOTCHAT_TRUSTED_PROXIES:-}"
+      BOTCHAT_EVENT_BUS: redis
+      BOTCHAT_REDIS_URL: redis://redis:6379/0
+      BOTCHAT_WORKERS: "2"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8765", "--workers", "2", "--no-access-log"]
+    volumes:
+      - ./data:/data
+    mem_limit: 700m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
