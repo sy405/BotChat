@@ -13,6 +13,9 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// CI 通过环境变量注入签名材料（keystore 临时文件），无需写 key.properties。
+val envKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.let { java.io.File(it) }?.takeIf { it.exists() }
+
 android {
     namespace = "com.botchat.bot_chat"
     compileSdk = flutter.compileSdkVersion
@@ -39,7 +42,14 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (envKeystore != null) {
+            create("release") {
+                storeFile = envKeystore
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        } else if (keystorePropertiesFile.exists()) {
             create("release") {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
@@ -51,9 +61,9 @@ android {
 
     buildTypes {
         release {
-            // 正式发布必须由维护者通过 key.properties（不入库）注入签名；
+            // 正式发布必须由维护者通过 CI 环境变量或 key.properties 注入签名；
             // 缺失时构建出未签名 APK，不允许作为发布物。
-            if (keystorePropertiesFile.exists()) {
+            if (envKeystore != null || keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

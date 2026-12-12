@@ -22,18 +22,17 @@ jobs:
       - name: Decode signing key
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > client/android/app/release.keystore
-          cat > client/android/key.properties <<EOF
-          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-          storeFile=release.keystore
-          EOF
-          chmod 600 client/android/app/release.keystore client/android/key.properties
+          chmod 600 client/android/app/release.keystore
       - name: Pub get
         working-directory: client
         run: flutter pub get
       - name: Build signed APK (arm64)
         working-directory: client
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/client/android/app/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release --target-platform android-arm64
       - name: Verify signature
         run: |
