@@ -147,6 +147,8 @@ class ServersScreen extends StatelessWidget {
                       try {
                         final s = await app.addServer(urlCtrl.text,
                             name: nameCtrl.text);
+                        // 进入登录/注册页前必须设置为当前会话，否则注册/登录会空指针
+                        await app.openServer(s, silent: true);
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (context.mounted) {
                           await Navigator.push(

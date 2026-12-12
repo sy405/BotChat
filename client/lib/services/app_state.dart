@@ -162,9 +162,11 @@ class AppState extends ChangeNotifier {
   // ---------------- 认证 ----------------
   Future<void> login(String username, String password) async {
     _runBusy(() async {
+      final cur = current;
+      if (cur == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');
       final data = await api!.login(username: username, password: password);
       me = User.fromJson(data['user'] as Map<String, dynamic>);
-      current!
+      cur
         ..token = api!.token
         ..username = me!.username
         ..userId = me!.id;
@@ -178,14 +180,20 @@ class AppState extends ChangeNotifier {
   Future<void> register(String username, String password,
       {String? email, String? displayName, String? inviteCode}) async {
     _runBusy(() async {
+      final cur = current;
+      if (cur == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');
       final data = await api!.register(
           username: username,
           password: password,
           email: email,
           displayName: displayName,
           inviteCode: inviteCode);
-      me = User.fromJson(data['user'] as Map<String, dynamic>);
-      current!
+      final userJson = data['user'];
+      if (userJson is! Map<String, dynamic>) {
+        throw ApiException(0, '注册响应异常，请检查服务器版本');
+      }
+      me = User.fromJson(userJson);
+      cur
         ..token = api!.token
         ..username = me!.username
         ..userId = me!.id;
