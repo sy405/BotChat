@@ -87,7 +87,9 @@ def create_bot(
         display_name=bot.display_name or bot.username,
         access_token=token,
         server_id=srv.id,
-        ws_url=(f"/ws/channel/{{channel_id}}?token={token}"),
+        # 长期 JWT 不再放进 URL：连接时用 Authorization: Bearer 或先用
+        # POST /api/ws/ticket 换取一次性 ticket
+        ws_url="/ws/channel/{channel_id}",
     )
 
 

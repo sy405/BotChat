@@ -38,6 +38,8 @@ class User(Base):
     display_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # 递增后所有旧 JWT 立即失效（登出全部设备 / 密码变更时使用）
+    token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     memberships: Mapped[list["Member"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -124,6 +126,9 @@ class Channel(Base):
 
 class Message(Base):
     __tablename__ = "messages"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "author_id", "client_msg_id", name="uq_message_idempotency"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     channel_id: Mapped[str] = mapped_column(String(32), ForeignKey("channels.id", ondelete="CASCADE"), index=True)
@@ -137,6 +142,27 @@ class Message(Base):
 
     channel: Mapped["Channel"] = relationship(back_populates="messages")
     author: Mapped["User"] = relationship()
+
+
+class WsTicketUse(Base):
+    """已消费的 WebSocket ticket（防重放）。"""
+
+    __tablename__ = "ws_ticket_uses"
+
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class AppState(Base):
+    """实例级状态（单行，id=1）：初始化标记与一次性初始化令牌。"""
+
+    __tablename__ = "app_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    initialized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    setup_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    setup_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class Invite(Base):

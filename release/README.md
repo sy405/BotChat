@@ -1,4 +1,9 @@
-# Bot Chat 交付包
+# Bot Chat 交付包（0.1.0 历史说明）
+
+> **0.2.0 安全变更**：首个注册用户不再自动成为 Owner，必须先使用一次性初始化令牌；
+> WebSocket 不再接受 URL 中的长期 JWT；公网部署必须使用 HTTPS/WSS；Android 0.1.0 签名密钥
+> 已泄露，不要再分发含 `.jks` 的完整包。最新文档见仓库根目录 README / SECURITY / DEPLOYMENT /
+> PROTOCOL / MIGRATION。
 
 > 版本 0.1.0 · 生成时间 2026-12-05
 > 一个自托管的即时通讯系统：**服务端你自己部署，客户端连你自己的服务器**，服务器之间互不相干，原生支持接入 AI Bot。

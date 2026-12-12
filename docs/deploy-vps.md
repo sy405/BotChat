@@ -1,3 +1,6 @@
+> 0.2.0 注意：服务端默认只监听 127.0.0.1，公网必须 HTTPS 反代；首次启动需用 `.setup-token` 初始化 Owner。
+> 本文部分命令针对 0.1.0，最新部署说明见根目录 `DEPLOYMENT.md`。
+
 # Bot Chat 服务端 · VPS 部署可行性报告
 
 > 目标机：`YOUR.SERVER.IP:YOUR_SSH_PORT`（雨云 · 重庆节点1，服务器 ID SERVER_ID）

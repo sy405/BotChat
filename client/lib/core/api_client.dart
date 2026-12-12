@@ -25,6 +25,37 @@ class ApiClient {
   final String baseUrl;
   String? token;
 
+  /// 编译时开关：默认拒绝公网明文 HTTP；本地开发可加
+  /// --dart-define=BOTCHAT_ALLOW_INSECURE_HTTP=true 临时放开。
+  static const bool allowInsecureHttp =
+      bool.fromEnvironment('BOTCHAT_ALLOW_INSECURE_HTTP');
+
+  static bool _isPrivateHost(String host) {
+    if (host == 'localhost' || host == '127.0.0.1' || host == '::1') {
+      return true;
+    }
+    if (host.endsWith('.local') || host.endsWith('.lan')) return true;
+    final parts = host.split('.');
+    if (parts.length == 4) {
+      final a = int.tryParse(parts[0]);
+      final b = int.tryParse(parts[1]);
+      if (a != null && b != null) {
+        if (a == 10) return true;
+        if (a == 192 && b == 168) return true;
+        if (a == 172 && b >= 16 && b <= 31) return true;
+        if (a == 169 && b == 254) return true;
+      }
+    }
+    return false;
+  }
+
+  /// 是否是把明文 HTTP 用在公网地址上（生产默认拒绝）。
+  static bool isInsecurePublic(String normalized) {
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || uri.scheme != 'http' || uri.host.isEmpty) return false;
+    return !_isPrivateHost(uri.host);
+  }
+
   static String normalize(String raw) {
     var s = raw.trim();
     if (s.isEmpty) return s;
@@ -122,12 +153,14 @@ class ApiClient {
     required String password,
     String? email,
     String? displayName,
+    String? inviteCode,
   }) async {
     final data = await _send('POST', '/api/auth/register', body: {
       'username': username,
       'password': password,
       if (email != null && email.isNotEmpty) 'email': email,
       if (displayName != null && displayName.isNotEmpty) 'display_name': displayName,
+      if (inviteCode != null && inviteCode.isNotEmpty) 'invite_code': inviteCode,
     }) as Map<String, dynamic>;
     token = data['access_token'] as String?;
     return data;

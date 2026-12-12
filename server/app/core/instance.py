@@ -15,7 +15,14 @@ import secrets
 import uuid
 from pathlib import Path
 
-_INSTANCE_FILE = Path(__file__).resolve().parent.parent.parent / ".instance.json"
+_DEFAULT_INSTANCE_FILE = Path(__file__).resolve().parent.parent.parent / ".instance.json"
+
+
+def _instance_file() -> Path:
+    from .config import get_settings
+
+    configured = get_settings().instance_file
+    return Path(configured) if configured else _DEFAULT_INSTANCE_FILE
 
 
 class InstanceIdentity:
@@ -25,14 +32,16 @@ class InstanceIdentity:
         self._load()
 
     def _load(self) -> None:
+        path = _instance_file()
         try:
-            data = json.loads(_INSTANCE_FILE.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
             self.server_id = data["server_id"]
             self.fingerprint = data["fingerprint"]
         except (FileNotFoundError, json.JSONDecodeError, KeyError):
             self.server_id = f"bc_{uuid.uuid4().hex}"
             self.fingerprint = secrets.token_hex(32)
-            _INSTANCE_FILE.write_text(
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
                 json.dumps(
                     {"server_id": self.server_id, "fingerprint": self.fingerprint},
                     ensure_ascii=False,

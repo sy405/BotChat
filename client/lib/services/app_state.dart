@@ -54,6 +54,12 @@ class AppState extends ChangeNotifier {
   Future<SavedServer> addServer(String rawUrl, {String? name}) async {
     final url = ApiClient.normalize(rawUrl);
     if (url.isEmpty) throw ApiException(0, '服务器地址不能为空');
+    if (ApiClient.isInsecurePublic(url) && !ApiClient.allowInsecureHttp) {
+      throw ApiException(
+          0,
+          '公网服务器必须使用 https://（WebSocket 自动使用 wss://）。'
+          '如确需明文测试，请用 --dart-define=BOTCHAT_ALLOW_INSECURE_HTTP=true 重新构建。');
+    }
 
     // 先探活，确认是可用的 Bot Chat 服务端
     final probe = ApiClient(url);
@@ -170,13 +176,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> register(String username, String password,
-      {String? email, String? displayName}) async {
+      {String? email, String? displayName, String? inviteCode}) async {
     _runBusy(() async {
       final data = await api!.register(
           username: username,
           password: password,
           email: email,
-          displayName: displayName);
+          displayName: displayName,
+          inviteCode: inviteCode);
       me = User.fromJson(data['user'] as Map<String, dynamic>);
       current!
         ..token = api!.token

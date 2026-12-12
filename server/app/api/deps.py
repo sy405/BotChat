@@ -16,12 +16,15 @@ def get_current_user(
 ) -> User:
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "未登录")
-    payload = decode_token(token)
+    payload = decode_token(token, expected_type="access")
     if not payload or "sub" not in payload:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "令牌无效或已过期")
     user = db.get(User, payload["sub"])
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "用户不存在或已禁用")
+    # token_version 递增后（登出全部设备 / 改密 / 管理员撤销），旧 token 立即失效
+    if int(payload.get("ver", -1)) != int(user.token_version):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "令牌已撤销，请重新登录")
     return user
 
 

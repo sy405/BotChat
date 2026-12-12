@@ -1,4 +1,8 @@
-# 用 Docker 一键部署服务端
+# 用 Docker 一键部署服务端（0.2.0）
+
+> 0.2.0 变更：容器默认只绑定 `127.0.0.1:8765`；未设置 `BOTCHAT_SECRET_KEY` 会拒绝启动；
+> 首次启动需要使用 `data/.setup-token` 调用 `POST /api/setup/owner` 创建管理员；
+> 公网必须走 Caddy/Nginx HTTPS 反代。详见仓库根目录 `DEPLOYMENT.md`。
 
 三条命令，不用装 Python、不用建虚拟环境。
 
@@ -26,7 +30,16 @@ docker compose logs -f
 
 ```bash
 curl http://127.0.0.1:8765/health
-# {"status":"ok","connections":0}
+# {"status":"ok","version":"0.2.0","connections":0}
+```
+
+初始化管理员（只做一次）：
+
+```bash
+TOKEN=$(cat data/.setup-token)
+curl -s -X POST http://127.0.0.1:8765/api/setup/owner \
+  -H "Content-Type: application/json" \
+  -d "{\"token\":\"$TOKEN\",\"username\":\"admin\",\"password\":\"<强密码>\"}"
 ```
 
 ---
@@ -44,10 +57,10 @@ curl http://127.0.0.1:8765/health
 
 ```yaml
 ports:
-  - "8765:8765"        # 客户端连 http://服务器IP:8765
+  - "127.0.0.1:8765:8765"   # 只给本机反代访问，不直接暴露公网
 volumes:
-  - ./data:/data       # 数据持久化
-mem_limit: 400m        # 防止与其他服务共存时 OOM
+  - ./data:/data            # 数据持久化（数据库、实例状态、初始化令牌）
+mem_limit: 400m             # 防止与其他服务共存时 OOM
 ```
 
 镜像内固定 `--workers 1`：**WebSocket 连接表是进程内结构，多 worker 会导致消息广播失效**，不要改。

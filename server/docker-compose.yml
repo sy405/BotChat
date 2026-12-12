@@ -1,28 +1,37 @@
-# Bot Chat 服务端 · Docker Compose
+# Bot Chat 服务端 · Docker Compose（0.2.0）
 #
-# 用法：
-#   1. cp .env.example .env   然后改 BOTCHAT_SECRET_KEY
-#   2. docker compose up -d
-#   3. curl http://127.0.0.1:8765/health
+# 生产部署：
+#   1. cp .env.example .env 并填入随机 BOTCHAT_SECRET_KEY（openssl rand -hex 32）
+#   2. 公网部署：用 Caddy/Nginx 反代本机 127.0.0.1:8765，并设置
+#      BOTCHAT_REQUIRE_HTTPS=true、BOTCHAT_TRUSTED_PROXIES=127.0.0.1
+#   3. docker compose up -d
+#   4. 首次启动后读取 ./data/.setup-token，调用 POST /api/setup/owner 初始化
 #
-# 说明：
-#   - 8765 直接映射到宿主机，客户端填 http://服务器IP:8765
-#   - 数据库落在 ./data/botchat.db，删容器不丢数据
-#   - mem_limit 400M：与其他服务共存时防止 OOM 拖死邻居
+# 安全默认：
+#   - 端口只绑定 127.0.0.1，不直接暴露到公网；
+#   - 未设置 SECRET_KEY 时容器拒绝启动；
+#   - 数据库、初始化令牌都落在 ./data，权限收紧。
 
 services:
   botchat:
     build: .
-    image: botchat/server:0.1.0
+    image: botchat/server:0.2.0
     container_name: botchat
     restart: unless-stopped
     ports:
-      - "8765:8765"
+      - "127.0.0.1:8765:8765"
     environment:
-      # 生产务必改掉；不设则用镜像内默认值（重启后 token 全失效）
-      BOTCHAT_SECRET_KEY: ${BOTCHAT_SECRET_KEY:-CHANGE-ME-PLEASE-SET-A-RANDOM-64-CHAR-STRING}
+      BOTCHAT_SECRET_KEY: "${BOTCHAT_SECRET_KEY:?请先在 .env 中设置随机 BOTCHAT_SECRET_KEY}"
       BOTCHAT_DATABASE_URL: sqlite:////data/botchat.db
+      BOTCHAT_SETUP_TOKEN_FILE: /data/.setup-token
+      BOTCHAT_INSTANCE_FILE: /data/.instance.json
       BOTCHAT_DEBUG: "false"
+      BOTCHAT_REGISTRATION_MODE: "${BOTCHAT_REGISTRATION_MODE:-invite}"
+      BOTCHAT_REQUIRE_HTTPS: "${BOTCHAT_REQUIRE_HTTPS:-false}"
+      BOTCHAT_TRUSTED_PROXIES: "${BOTCHAT_TRUSTED_PROXIES:-}"
+      BOTCHAT_CORS_ORIGINS: "${BOTCHAT_CORS_ORIGINS:-}"
+      BOTCHAT_EVENT_BUS: "${BOTCHAT_EVENT_BUS:-memory}"
+      BOTCHAT_WORKERS: "1"
     volumes:
       - ./data:/data
     mem_limit: 400m

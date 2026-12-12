@@ -1,4 +1,4 @@
-"""服务器（Server）管理"""
+"""服务器（Server）管理：创建、成员与权限。"""
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -7,11 +7,14 @@ from ..core.config import get_settings
 from ..core.database import get_db
 from ..core.member_code import allocate_member_code
 from ..models.base import Channel, ChannelType, Member, MemberRole, Server, User
-from ..schemas import ChannelOut, MemberOut, ServerCreate, ServerOut
+from ..schemas import ChannelOut, MemberOut, MemberUpdate, ServerCreate, ServerOut
+from ..websocket.hub import hub
 from .deps import get_current_user, get_member
 
 router = APIRouter(prefix="/api/servers", tags=["servers"])
 settings = get_settings()
+
+_ROLE_ORDER = {MemberRole.MEMBER: 0, MemberRole.ADMIN: 1, MemberRole.OWNER: 2}
 
 
 @router.post("", response_model=ServerOut, status_code=201)
@@ -112,6 +115,94 @@ def list_channels(
     get_member(server_id, user, db)
     chs = db.query(Channel).filter(Channel.server_id == server_id).order_by(Channel.position).all()
     return [ChannelOut.model_validate(c) for c in chs]
+
+
+@router.patch("/{server_id}/members/{user_id}", response_model=MemberOut)
+async def update_member(
+    server_id: str,
+    user_id: str,
+    body: MemberUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """修改成员角色或停用账号。规则：
+    - 只有服务器 OWNER 能设置/取消管理员；
+    - 不能修改 OWNER（含自己）；
+    - 不能停用自己，也不能移除最后一个 OWNER；
+    - 普通管理员只能管理 MEMBER。
+    """
+    actor = get_member(server_id, user, db)
+    target = db.query(Member).filter(
+        Member.server_id == server_id, Member.user_id == user_id
+    ).first()
+    if not target:
+        raise HTTPException(404, "成员不存在")
+    target_user = db.get(User, target.user_id)
+    if not target_user:
+        raise HTTPException(404, "成员不存在")
+
+    if target.role == MemberRole.OWNER:
+        raise HTTPException(403, "不能修改服务器所有者")
+    if target_user.id == user.id:
+        raise HTTPException(403, "不能修改自己的成员状态")
+
+    if body.role is not None:
+        if body.role == MemberRole.OWNER:
+            raise HTTPException(403, "不能通过该接口转移所有权")
+        if actor.role != MemberRole.OWNER:
+            raise HTTPException(403, "只有服务器所有者可以调整角色")
+        target.role = body.role
+        # 角色变化后成员 ID 前缀跟着变（不强制，保留原 ID 更稳定）
+    if body.is_active is not None:
+        if actor.role != MemberRole.OWNER:
+            raise HTTPException(403, "只有服务器所有者可以停用账号")
+        if body.is_active is False and target.role == MemberRole.OWNER:
+            raise HTTPException(403, "不能停用所有者")
+        target_user.is_active = body.is_active
+        if not body.is_active:
+            target_user.token_version += 1
+            await hub.close_user(target_user.id, code=4401, reason="account disabled")
+
+    db.commit()
+    db.refresh(target)
+    db.refresh(target_user)
+    return MemberOut(
+        user_id=target_user.id,
+        username=target_user.username,
+        display_name=target_user.display_name,
+        role=target.role,
+        member_code=target.member_code,
+        account_type=target_user.account_type,
+        joined_at=target.joined_at,
+    )
+
+
+@router.delete("/{server_id}/members/{user_id}", status_code=204)
+async def remove_member(
+    server_id: str,
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """踢出成员：管理员可以踢出普通成员；只有 OWNER 能踢出管理员。"""
+    actor = get_member(server_id, user, db)
+    if actor.role == MemberRole.MEMBER:
+        raise HTTPException(403, "权限不足")
+    target = db.query(Member).filter(
+        Member.server_id == server_id, Member.user_id == user_id
+    ).first()
+    if not target:
+        raise HTTPException(404, "成员不存在")
+    if target.user_id == user.id:
+        raise HTTPException(403, "不能踢出自己")
+    if target.role == MemberRole.OWNER:
+        raise HTTPException(403, "不能踢出服务器所有者")
+    if target.role == MemberRole.ADMIN and actor.role != MemberRole.OWNER:
+        raise HTTPException(403, "只有所有者可以移除管理员")
+
+    db.delete(target)
+    db.commit()
+    await hub.close_user(user_id, code=4403, reason="removed from server")
 
 
 @router.delete("/{server_id}", status_code=204)

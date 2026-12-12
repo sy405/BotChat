@@ -12,6 +12,8 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     email: EmailStr | None = None
     display_name: str | None = Field(default=None, max_length=64)
+    # 默认 invite 模式下必须提供；open 模式下可省略
+    invite_code: str | None = Field(default=None, max_length=64)
 
 
 class LoginRequest(BaseModel):
@@ -103,6 +105,7 @@ class MessageOut(BaseModel):
     content: str
     author_code: str | None = None
     created_at: datetime
+    edited_at: datetime | None = None
 
 
 # ---------- Invite ----------
@@ -118,6 +121,48 @@ class InviteOut(BaseModel):
 
 class JoinRequest(BaseModel):
     code: str
+
+
+# ---------- Setup / 初始化 ----------
+class SetupStatus(BaseModel):
+    initialized: bool
+    registration_mode: str
+
+
+class SetupOwnerRequest(BaseModel):
+    token: str = Field(min_length=8, max_length=128)
+    username: str = Field(min_length=2, max_length=32)
+    password: str = Field(min_length=8, max_length=128)
+    email: EmailStr | None = None
+    display_name: str | None = Field(default=None, max_length=64)
+    server_name: str | None = Field(default=None, max_length=128)
+
+
+# ---------- WebSocket 握手凭证 ----------
+class WsTicketRequest(BaseModel):
+    channel_id: str = Field(min_length=1, max_length=64)
+
+
+class WsTicketOut(BaseModel):
+    ticket: str
+    channel_id: str
+    expires_in: int
+
+
+# ---------- 成员管理 ----------
+class MemberUpdate(BaseModel):
+    """None 表示不修改。停用是账号级操作，只有服务器 OWNER 可以执行。"""
+    role: MemberRole | None = None
+    is_active: bool | None = None
+
+
+class MessageUpdate(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class PasswordChangeRequest(BaseModel):
+    old_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 TokenResponse.model_rebuild()

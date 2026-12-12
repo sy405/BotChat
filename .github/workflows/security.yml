@@ -1,0 +1,26 @@
+name: security-and-tests
+on: [push, pull_request]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Secret scan
+        run: python scripts/scan_secrets.py .
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r server/requirements-dev.txt
+      - name: Run server tests
+        working-directory: server
+        run: python -m pytest -q

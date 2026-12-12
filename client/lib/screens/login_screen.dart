@@ -20,6 +20,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _nickCtrl = TextEditingController();
+  final _inviteCtrl = TextEditingController();
   bool _registerMode = false;
   bool _obscure = true;
   bool _loading = false;
@@ -66,7 +67,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_registerMode) {
         await app.register(username, password,
             email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
-            displayName: _nickCtrl.text.trim().isEmpty ? null : _nickCtrl.text.trim());
+            displayName: _nickCtrl.text.trim().isEmpty ? null : _nickCtrl.text.trim(),
+            inviteCode:
+                _inviteCtrl.text.trim().isEmpty ? null : _inviteCtrl.text.trim());
       } else {
         await app.login(username, password);
       }
@@ -145,6 +148,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 if (_registerMode) ...[
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _inviteCtrl,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                        labelText: '邀请码（服务器默认邀请制，必填）',
+                        prefixIcon: Icon(Icons.key_outlined)),
+                  ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: _nickCtrl,

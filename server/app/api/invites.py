@@ -1,8 +1,12 @@
-"""邀请码"""
+"""邀请码：原子消耗，避免并发超用。"""
+from __future__ import annotations
+
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
@@ -16,15 +20,16 @@ router = APIRouter(prefix="/api/invites", tags=["invites"])
 settings = get_settings()
 
 
-def _aware(dt: datetime) -> datetime:
-    """SQLite 不保存 tzinfo，读回来是 naive；统一按 UTC 补齐后再比较。"""
+def _aware(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
 @router.post("/server/{server_id}", response_model=InviteOut, status_code=201)
 def create_invite(
     server_id: str,
-    max_uses: int = 0,
+    max_uses: int = Query(0, ge=0, le=10000),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -49,19 +54,31 @@ def join_by_invite(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    inv = db.query(Invite).filter(Invite.code == body.code).first()
+    inv = db.query(Invite).filter(Invite.code == body.code.strip()).first()
     if not inv:
         raise HTTPException(404, "邀请码无效")
-    if inv.expires_at and _aware(inv.expires_at) < datetime.now(timezone.utc):
+    expires = _aware(inv.expires_at)
+    if expires and expires < datetime.now(timezone.utc):
         raise HTTPException(410, "邀请码已过期")
     if inv.max_uses > 0 and inv.uses >= inv.max_uses:
         raise HTTPException(410, "邀请码已用尽")
 
-    exists = db.query(Member).filter(
-        Member.server_id == inv.server_id, Member.user_id == user.id
-    ).first()
+    exists = (
+        db.query(Member)
+        .filter(Member.server_id == inv.server_id, Member.user_id == user.id)
+        .first()
+    )
     if exists:
         raise HTTPException(409, "你已经是该服务器成员")
+
+    # 原子占用一次使用额度；并发请求不会超过 max_uses
+    conditions = [Invite.id == inv.id]
+    if inv.max_uses > 0:
+        conditions.append(Invite.uses < Invite.max_uses)
+    result = db.execute(update(Invite).where(*conditions).values(uses=Invite.uses + 1))
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(410, "邀请码已用尽")
 
     db.add(Member(
         server_id=inv.server_id,
@@ -69,8 +86,13 @@ def join_by_invite(
         role=MemberRole.MEMBER,
         member_code=allocate_member_code(db, inv.server_id, user.account_type, MemberRole.MEMBER),
     ))
-    inv.uses += 1
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "你已经是该服务器成员")
 
     srv = db.get(Server, inv.server_id)
+    if not srv:
+        raise HTTPException(404, "服务器不存在")
     return ServerOut.model_validate(srv)

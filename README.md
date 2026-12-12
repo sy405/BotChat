@@ -11,6 +11,15 @@ Bot Chat is a decentralized chat platform. The client ships with the project; th
 
 It gives you a Discord-shaped experience on infrastructure you actually control, with room to plug in an AI bot later without handing your conversations to a third party.
 
+> **0.2.0 security baseline (breaking changes)**
+> - First-run setup is now an **explicit, one-time initialization token** — the first person to register no longer becomes owner automatically.
+> - Registration defaults to **invite-only**; public/open registration must be enabled explicitly.
+> - WebSocket auth uses the `Authorization` header or a **one-time ticket**; long-lived JWTs in the URL are rejected.
+> - Production startup refuses default/short JWT secrets; public HTTP is rejected when `BOTCHAT_REQUIRE_HTTPS=true`.
+> - REST and WebSocket messages go through one service; edits/deletes are broadcast as events.
+> - SQLite schema is managed by **Alembic**; startup migrates instead of silently recreating tables.
+> - Details: [SECURITY.md](SECURITY.md), [DEPLOYMENT.md](DEPLOYMENT.md), [MIGRATION.md](MIGRATION.md), [ANDROID_SIGNING_MIGRATION.md](ANDROID_SIGNING_MIGRATION.md).
+
 ---
 
 ## Features
@@ -100,15 +109,36 @@ Interactive API docs: `http://127.0.0.1:8765/docs`
 | **Windows** | Copy the whole `BotChat` folder somewhere and run `BotChat.exe`. Keep the DLLs next to it. Needs the [VC++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) if `VCRUNTIME140.dll` is missing. |
 | **Linux** | `tar -xzf BotChat-Linux-x64.tar.gz && ./BotChat-Linux-x64/bot_chat`. Requires `libgtk-3-0`. |
 
-### 3. Connect
+### 3. Initialize the server (first run)
 
-In the client, choose **Add server** and enter:
+On first start the server writes a one-time setup token to `server/.setup-token`
+(mode 0600). Use it exactly once to create the owner account:
 
+```bash
+TOKEN=$(cat server/.setup-token)
+curl -s -X POST http://127.0.0.1:8765/api/setup/owner \
+  -H "Content-Type: application/json" \
+  -d "{\"token\":\"$TOKEN\",\"username\":\"admin\",\"password\":\"<strong-password>\"}"
 ```
-http://<your-server-address>:8765
-```
 
-On the very first sign-up, that account becomes the server **owner** and receives a default server with a `general` channel — you can start typing immediately.
+The token is consumed atomically and the file is deleted. If it expires or is lost,
+rotate it locally with `cd server && python -m app.cli rotate-setup-token`.
+The owner can recover access only from the server host with
+`python -m app.cli reset-owner --username <name>`.
+
+After initialization, regular users join with an invite code
+(`POST /api/invites/server/<id>` then `POST /api/auth/register` with `invite_code`).
+
+### 4. Connect
+
+In the client, choose **Add server** and enter the address:
+
+- **Production / public network:** `https://chat.example.com` (wss:// automatically)
+- **LAN testing only:** `http://192.168.1.5:8765`
+
+Public `http://` addresses are rejected by new client builds unless compiled with
+`--dart-define=BOTCHAT_ALLOW_INSECURE_HTTP=true`. Never expose port 8765 directly
+to the public internet; terminate TLS with Caddy/Nginx.
 
 > Using `127.0.0.1` only works when the client runs on the same machine as the server.
 > Phones on the same Wi-Fi need the LAN IP (e.g. `http://192.168.1.5:8765`).
@@ -121,7 +151,12 @@ Configuration comes from environment variables (or a `.env` file next to the app
 
 | Variable | Default | Notes |
 |---|---|---|
-| `BOTCHAT_SECRET_KEY` | placeholder | **Change this in production.** With the default, anyone can forge tokens and a restart invalidates every session. |
+| `BOTCHAT_SECRET_KEY` | placeholder | **Required in production.** Default/short/placeholder values make startup fail. Generate with `openssl rand -hex 32` and keep it stable. |
+| `BOTCHAT_REGISTRATION_MODE` | `invite` | `invite` (needs invite code), `open` (not recommended), `closed`. |
+| `BOTCHAT_REQUIRE_HTTPS` | `false` | `true` rejects plaintext requests (behind a trusted TLS proxy). |
+| `BOTCHAT_TRUSTED_PROXIES` | empty | Comma-separated CIDRs allowed to set `X-Forwarded-*` (e.g. `127.0.0.1`). |
+| `BOTCHAT_CORS_ORIGINS` | empty | Comma-separated browser origins; empty means no CORS headers. |
+| `BOTCHAT_EVENT_BUS` | `memory` | `memory` for Lite (single worker), `redis` for multi-worker. |
 | `BOTCHAT_DATABASE_URL` | `sqlite:///./botchat.db` | Point at a persistent volume in Docker. |
 | `BOTCHAT_HOST` / `BOTCHAT_PORT` | `0.0.0.0` / `8000` | The start scripts bind `8765`. |
 | `BOTCHAT_DEBUG` | `false` | Enables SQL echo. |
@@ -148,7 +183,7 @@ GET    /                                    service info
 GET    /health                              health check
 GET    /connect                             connection descriptor (server_id + fingerprint)
 
-POST   /api/auth/register                   → {access_token, user}
+POST   /api/auth/register                   → {access_token, user} (invite_code by default)
 POST   /api/auth/login                      → {access_token, user}
 GET    /api/auth/me
 PATCH  /api/auth/me                         update display_name / avatar_url
@@ -171,6 +206,15 @@ DELETE /api/messages/{id}                   soft delete
 POST   /api/invites/server/{id}?max_uses=   admin+
 POST   /api/invites/join
 
+GET    /api/setup/status                    initialized? registration_mode
+POST   /api/setup/owner                     one-time init token → owner account
+POST   /api/auth/logout-all                 revoke every token for this account
+POST   /api/auth/password                   change password (revokes old tokens)
+POST   /api/ws/ticket                       one-time WebSocket ticket
+PATCH  /api/messages/{id}                   edit own message
+PATCH  /api/servers/{id}/members/{user_id}  role / account disable (owner controls)
+DELETE /api/servers/{id}/members/{user_id}  kick member
+
 POST   /api/bots                            create a bot account (admin+)
 GET    /api/bots                            list bots in my servers
 DELETE /api/bots/{id}                       delete a bot
@@ -185,14 +229,21 @@ Errors always look like `{"detail": "..."}`.
 ws://<host>:8765/ws/channel/<channel_id>
 ```
 
-The JWT is sent in the `Authorization: Bearer <JWT>` header (not in the URL query
-string), so tokens don't leak into access logs. The query-param form is still
-accepted for backward compatibility.
+Auth options:
+
+1. `Authorization: Bearer <JWT>` header (native clients).
+2. One-time ticket: `POST /api/ws/ticket {"channel_id": "..."}`, then
+   `ws://.../ws/channel/<id>?ticket=<ticket>` (browsers that cannot set headers).
+
+Long-lived JWTs in the URL query are **rejected** in 0.2.0. Tickets expire in 60
+seconds, are single-use, and bound to one user + channel.
 
 | Direction | Event | Payload |
 |---|---|---|
 | server → client | `ready` | `{channel_id, online}` |
-| server → client | `message` | `{id, channel_id, author_id, author_name, content, created_at}` |
+| server → client | `message` | `{id, channel_id, author_id, author_name, author_code, content, client_msg_id, created_at}` |
+| server → client | `message_updated` | `{id, channel_id, content, edited_at}` |
+| server → client | `message_deleted` | `{id, channel_id}` |
 | server → client | `pong` | — |
 | server → client | `error` | `{detail}` |
 | client → server | `ping` | — |

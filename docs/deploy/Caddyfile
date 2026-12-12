@@ -1,0 +1,32 @@
+# 生产部署示例：Caddy 自动 HTTPS + 反向代理（含 WebSocket）
+# 1. 域名 A/AAAA 记录指向服务器；放行 80/443。
+# 2. 服务端只监听 127.0.0.1:8765（本仓库默认）。
+# 3. 服务端 .env 设置：
+#      BOTCHAT_REQUIRE_HTTPS=true
+#      BOTCHAT_TRUSTED_PROXIES=127.0.0.1
+#      BOTCHAT_ALLOWED_HOSTS=chat.example.com
+# 4. 不要把 8765 直接暴露到公网。
+
+chat.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8765 {
+        header_up X-Forwarded-Proto https
+        header_up X-Real-IP {remote_host}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+    }
+
+    log {
+        output file /var/log/caddy/botchat-access.log
+        format json
+    }
+}
+
+# 说明：
+# - Caddy 会自动申请并续期 TLS 证书；WebSocket 升级无需额外配置。
+# - 访问日志可能包含 URI。0.2.0 已禁止长期 JWT 出现在 URL；一次性 ticket 仍可能进入日志，
+#   因此日志目录要限制访问权限，并按保留策略轮转。
