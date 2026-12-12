@@ -19,17 +19,31 @@ jobs:
           channel: stable
           flutter-version: "3.50.3"
           cache: true
+      - name: Decode signing key
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > client/android/release.keystore
+          cat > client/android/key.properties <<EOF
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          storeFile=release.keystore
+          EOF
+          chmod 600 client/android/release.keystore client/android/key.properties
       - name: Pub get
         working-directory: client
         run: flutter pub get
-      - name: Build debug APK (arm64)
+      - name: Build signed APK (arm64)
         working-directory: client
-        run: flutter build apk --debug --target-platform android-arm64 --dart-define=BOTCHAT_ALLOW_INSECURE_HTTP=true
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Verify signature
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
+          $APKSIGNER verify --print-certs client/build/app/outputs/flutter-apk/app-release.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: botchat-debug-apk
-          path: client/build/app/outputs/flutter-apk/app-debug.apk
+          name: botchat-release-apk
+          path: client/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 
   linux:
@@ -65,9 +79,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest -Uri 'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.3-stable.zip' -OutFile "$env:RUNNER_TEMP\flutter.zip"
-          Expand-Archive "$env:RUNNER_TEMP\flutter.zip" -DestinationPath C:\flutter
-          "C:\flutter\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Invoke-WebRequest -Uri 'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.3-stable.zip' -OutFile "$env:RUNNER_TEMP/flutter.zip"
+          Expand-Archive "$env:RUNNER_TEMP/flutter.zip" -DestinationPath C:/flutter
+          "C:/flutter/flutter/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Pub get
         working-directory: client
         run: flutter pub get
