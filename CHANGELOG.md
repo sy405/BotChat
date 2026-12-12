@@ -65,7 +65,7 @@
 
 ### Not verified
 
-- Flutter 客户端构建、`flutter analyze`、真机安装/登录/WS。
+- Flutter 客户端构建、`flutter analyze`、真机安装/登录/WS。本机为 `aarch64`，官方 Flutter Linux SDK 仅 x86_64，`dart` 报 `Exec format error`；Termux 侧无 Flutter。需在 x86_64 主机/CI 执行。
 - Android 签名迁移与覆盖升级（无设备/无新密钥）。
 - 生产 Caddy/Nginx + 真实域名 HTTPS 压测。
 - PostgreSQL、多机部署、全局限流、浏览器 Web 客户端。

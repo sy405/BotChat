@@ -38,9 +38,9 @@
 |---|---|---|
 | 邀请码注册 UI | 代码已改 | 未编译 |
 | 公网明文拒绝 | 代码已改 | 未编译/未真机 |
-| `flutter analyze` | 待执行 | Flutter SDK 安装后运行 |
-| Android 构建 | 待执行 | 需 JDK + Android SDK + NDK |
-| Linux 构建 | 待执行 | 需 clang/cmake/ninja/GTK 开发库 |
+| `flutter analyze` | **阻塞（环境）** | 主机 `aarch64`；官方 Flutter Linux SDK 为 x86_64，运行报 `Exec format error`；Termux 未安装 Flutter |
+| Android 构建 | **阻塞（环境）** | 同上，且无 Android SDK/NDK；需 x86_64 主机或 CI |
+| Linux 构建 | **阻塞（环境）** | clang/cmake/ninja/GTK/JDK 已安装，但 Flutter SDK 在该 ARM64 主机不可执行 |
 | Windows 构建 | 非本次硬性 | 不承诺 |
 
 ## 安全 / 发布
