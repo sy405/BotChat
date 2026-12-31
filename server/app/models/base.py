@@ -135,6 +135,8 @@ class Message(Base):
     author_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     # 客户端生成的消息幂等键；同一作者同一频道内重复提交会返回已有消息
     client_msg_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # 附件引用（可选）：消息可引用一个附件（MEDIA_PROTOCOL.md）
+    attachment_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("attachments.id", ondelete="SET NULL"), nullable=True, index=True)
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

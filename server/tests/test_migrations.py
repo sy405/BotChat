@@ -69,7 +69,7 @@ def test_010_database_upgrade_preserves_data(tmp_path: Path):
         assert con.execute("SELECT username FROM users WHERE id='u1'").fetchone()[0] == "legacyuser"
         assert con.execute("SELECT content FROM messages WHERE id='msg1'").fetchone()[0] == "old message"
         version = con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0005"
+        assert version == "0006"
     finally:
         con.close()
 
@@ -79,4 +79,4 @@ def test_migration_is_idempotent(tmp_path: Path):
     assert _run("upgrade", db).returncode == 0
     second = _run("upgrade", db)
     assert second.returncode == 0, second.stderr
-    assert "0005" in sqlite3.connect(db).execute("SELECT version_num FROM alembic_version").fetchone()
+    assert "0006" in sqlite3.connect(db).execute("SELECT version_num FROM alembic_version").fetchone()

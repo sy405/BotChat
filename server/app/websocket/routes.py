@@ -162,6 +162,7 @@ async def channel_ws(ws: WebSocket, channel_id: str):
 
             content = str(data.get("content") or "")
             client_msg_id = str(data.get("client_msg_id") or "")[:64] or None
+            attachment_id = str(data.get("attachment_id") or "")[:64] or None
 
             db = SessionLocal()
             try:
@@ -184,7 +185,7 @@ async def channel_ws(ws: WebSocket, channel_id: str):
                     break
 
                 msg, _created = await create_message(
-                    db, channel_id, current, content, client_msg_id
+                    db, channel_id, current, content, client_msg_id, attachment_id
                 )
             except Exception as exc:  # noqa: BLE001
                 status_code = getattr(exc, "status_code", None)

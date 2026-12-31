@@ -30,6 +30,7 @@ def _event(msg: Message, author_name: str, author_code: str | None) -> dict:
         "author_code": author_code,
         "content": msg.content,
         "client_msg_id": msg.client_msg_id,
+        "attachment_id": msg.attachment_id,
         "created_at": msg.created_at.isoformat() if msg.created_at else None,
     }
 
@@ -94,6 +95,7 @@ async def create_message(
     author: User,
     content: str,
     client_msg_id: str | None = None,
+    attachment_id: str | None = None,
 ) -> tuple[Message, bool]:
     """写入消息并广播。返回 (message, created)。
 
@@ -122,6 +124,7 @@ async def create_message(
         author_id=author.id,
         content=text,
         client_msg_id=client_msg_id,
+        attachment_id=(attachment_id or "").strip()[:64] or None,
     )
     db.add(msg)
     try:

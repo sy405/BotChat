@@ -94,6 +94,7 @@ class ChannelOut(BaseModel):
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     client_msg_id: str | None = Field(default=None, max_length=64)
+    attachment_id: str | None = Field(default=None, max_length=64)
 
 
 class MessageOut(BaseModel):
@@ -104,6 +105,7 @@ class MessageOut(BaseModel):
     author_id: str
     content: str
     author_code: str | None = None
+    attachment_id: str | None = None
     created_at: datetime
     edited_at: datetime | None = None
 
