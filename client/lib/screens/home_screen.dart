@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -168,11 +169,38 @@ class _HomeScreenState extends State<HomeScreen> {
           : Composer(
               enabled: app.loggedIn,
               onSend: (text) => app.sendMessage(text),
+              onAttach: () => _attachFile(context, app),
               hint: app.wsStatus == WsStatus.connected
                   ? '发送消息…'
                   : '实时通道重连中，将改用 HTTP 发送…',
             ),
     );
+  }
+
+  Future<void> _attachFile(BuildContext context, AppState app) async {
+    final result = await FilePicker.platform.pickFiles();
+    if (result == null || result.files.isEmpty) return;
+    final f = result.files.first;
+    final bytes = f.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法读取该文件')));
+      }
+      return;
+    }
+    try {
+      await app.uploadAttachment(f.name, bytes);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('已上传 ${f.name}')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('上传失败：$e')));
+      }
+    }
   }
 
   Future<void> _onMenu(String v, AppState app) async {

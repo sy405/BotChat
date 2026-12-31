@@ -5,11 +5,13 @@ class Composer extends StatefulWidget {
   const Composer({
     super.key,
     required this.onSend,
+    this.onAttach,
     this.enabled = true,
     this.hint = '发送消息…',
   });
 
   final Future<void> Function(String text) onSend;
+  final Future<void> Function()? onAttach;
   final bool enabled;
   final String hint;
 
@@ -58,6 +60,12 @@ class _ComposerState extends State<Composer> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (widget.onAttach != null)
+              IconButton(
+                onPressed: widget.enabled ? widget.onAttach : null,
+                icon: const Icon(Icons.attach_file),
+                tooltip: '发送文件',
+              ),
             Expanded(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 140),
