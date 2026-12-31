@@ -236,3 +236,13 @@ class Attachment(Base):
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 
     channel: Mapped["Channel"] = relationship()
+
+
+class E2eePreKey(Base):
+    """E2EE prekey bundle 存储：每用户一行，存序列化的公钥 bundle（不含私钥）。"""
+
+    __tablename__ = "e2ee_prekeys"
+
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    bundle: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

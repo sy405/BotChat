@@ -220,4 +220,14 @@ class UploadInitOut(BaseModel):
     chunk_size: int
 
 
+class E2eePreKeyUpload(BaseModel):
+    bundle: str = Field(min_length=1, max_length=10000)
+
+
+class E2eePreKeyOut(BaseModel):
+    user_id: str
+    bundle: str
+    updated_at: datetime
+
+
 TokenResponse.model_rebuild()
