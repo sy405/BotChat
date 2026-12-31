@@ -159,6 +159,41 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------- 服务器初始化 ----------------
+  Future<Map<String, dynamic>> setupStatus() async {
+    if (api == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');
+    return await api!.setupStatus();
+  }
+
+  Future<void> setupOwner({
+    required String setupToken,
+    required String username,
+    required String password,
+    String? displayName,
+    String? serverName,
+  }) async {
+    _runBusy(() async {
+      final cur = current;
+      if (cur == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');
+      final data = await api!.setupOwner(
+        setupToken: setupToken,
+        username: username,
+        password: password,
+        displayName: displayName,
+        serverName: serverName,
+      );
+      me = User.fromJson(data['user'] as Map<String, dynamic>);
+      cur
+        ..token = api!.token
+        ..username = me!.username
+        ..userId = me!.id;
+      await _store.saveServers(savedServers);
+      await loadGuilds();
+      await _store.saveLastServer(current!.baseUrl);
+    });
+    await _awaitBusy();
+  }
+
   // ---------------- 认证 ----------------
   Future<void> login(String username, String password) async {
     _runBusy(() async {

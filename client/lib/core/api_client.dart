@@ -147,6 +147,31 @@ class ApiClient {
     return 'HTTP ${resp.statusCode}';
   }
 
+  // ---------------- 服务器初始化 ----------------
+  Future<Map<String, dynamic>> setupStatus() async =>
+      await _send('GET', '/api/setup/status') as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> setupOwner({
+    required String setupToken,
+    required String username,
+    required String password,
+    String? email,
+    String? displayName,
+    String? serverName,
+  }) async {
+    final data = await _send('POST', '/api/setup/owner', body: {
+      'token': setupToken,
+      'username': username,
+      'password': password,
+      if (email != null && email.isNotEmpty) 'email': email,
+      if (displayName != null && displayName.isNotEmpty)
+        'display_name': displayName,
+      if (serverName != null && serverName.isNotEmpty) 'server_name': serverName,
+    }) as Map<String, dynamic>;
+    token = data['access_token'] as String?;
+    return data;
+  }
+
   // ---------------- 认证 ----------------
   Future<Map<String, dynamic>> register({
     required String username,
