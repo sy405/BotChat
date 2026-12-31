@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .api import auth, bots, channels, devices, invites, messages, servers, setup, ws
+from .api import auth, attachments, bots, channels, devices, invites, messages, servers, setup, ws
 from .core.config import get_settings
 from .core.database import SessionLocal, init_db
 from .core.instance import identity
@@ -67,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(invites.router)
     app.include_router(bots.router)
     app.include_router(devices.router)
+    app.include_router(attachments.router)
     app.include_router(ws.router)
     app.include_router(ws_routes.router)
 

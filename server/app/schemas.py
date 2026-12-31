@@ -191,4 +191,19 @@ class DeviceOut(BaseModel):
     last_seen_at: datetime
 
 
+# ---------- 媒体附件 ----------
+class AttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    channel_id: str
+    uploader_id: str
+    file_name: str
+    size: int
+    mime_type: str | None = None
+    sha256: str | None = None
+    encrypted: bool = False
+    created_at: datetime
+
+
 TokenResponse.model_rebuild()
