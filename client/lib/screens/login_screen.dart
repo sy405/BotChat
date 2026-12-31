@@ -21,7 +21,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _nickCtrl = TextEditingController();
   final _inviteCtrl = TextEditingController();
+  final _setupTokenCtrl = TextEditingController();
+  final _serverNameCtrl = TextEditingController();
   bool _registerMode = false;
+  bool _setupMode = false;
+  bool _checking = true;
   bool _obscure = true;
   bool _loading = false;
   String? _err;
@@ -30,6 +34,22 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeGoHome());
+    _checkSetup();
+  }
+
+  /// 探测服务器是否已完成初始化；未初始化则进入「初始化」模式。
+  Future<void> _checkSetup() async {
+    try {
+      final probe = ApiClient(widget.server.baseUrl);
+      final status = await probe.setupStatus();
+      if (!mounted) return;
+      setState(() => _setupMode = status['initialized'] == false);
+    } catch (_) {
+      // 探测失败（旧服务端无该接口）则保持登录/注册模式
+      if (mounted) setState(() => _setupMode = false);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
   }
 
   Future<void> _maybeGoHome() async {
@@ -47,7 +67,55 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Future<void> _submitSetup() async {
+    final app = context.read<AppState>();
+    final token = _setupTokenCtrl.text.trim();
+    final username = _userCtrl.text.trim();
+    final password = _passCtrl.text;
+    if (token.length < 8) {
+      setState(() => _err = '请粘贴服务器初始化令牌');
+      return;
+    }
+    if (username.length < 2) {
+      setState(() => _err = '用户名至少 2 个字符');
+      return;
+    }
+    if (password.length < 8) {
+      setState(() => _err = '密码至少 8 个字符');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _err = null;
+    });
+    try {
+      await app.setupOwner(
+        setupToken: token,
+        username: username,
+        password: password,
+        displayName:
+            _nickCtrl.text.trim().isEmpty ? null : _nickCtrl.text.trim(),
+        serverName: _serverNameCtrl.text.trim().isEmpty
+            ? null
+            : _serverNameCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      if (app.loggedIn) {
+        await _goHome();
+      } else {
+        setState(() => _err = app.error ?? '初始化失败');
+      }
+    } on ApiException catch (e) {
+      setState(() => _err = e.message);
+    } catch (e) {
+      setState(() => _err = '$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _submit() async {
+    if (_setupMode) return _submitSetup();
     final app = context.read<AppState>();
     final username = _userCtrl.text.trim();
     final password = _passCtrl.text;
@@ -95,13 +163,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_registerMode ? '注册账号' : '登录'),
+        title: Text(
+            _setupMode ? '初始化服务器' : (_registerMode ? '注册账号' : '登录')),
         actions: [
-          IconButton(
-            tooltip: '切换登录/注册',
-            onPressed: () => setState(() => _registerMode = !_registerMode),
-            icon: Icon(_registerMode ? Icons.login : Icons.person_add_alt),
-          ),
+          if (!_setupMode)
+            IconButton(
+              tooltip: '切换登录/注册',
+              onPressed: () => setState(() => _registerMode = !_registerMode),
+              icon: Icon(_registerMode ? Icons.login : Icons.person_add_alt),
+            ),
         ],
       ),
       body: Center(
@@ -126,6 +196,29 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
                 const SizedBox(height: 20),
+                if (_checking)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                if (!_checking && _setupMode) ...[
+                  TextField(
+                    controller: _setupTokenCtrl,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: '初始化令牌（服务器 .setup-token 文件内容）',
+                      prefixIcon: Icon(Icons.key_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _serverNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '服务器名称（可选）',
+                      prefixIcon: Icon(Icons.dns_outlined),
+                    ),
+                  ),
+                ],
                 TextField(
                   controller: _userCtrl,
                   textInputAction: TextInputAction.next,
@@ -197,16 +290,21 @@ class _LoginScreenState extends State<LoginScreen> {
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(_registerMode ? '注册并进入' : '登录'),
+                      : Text(_setupMode
+                          ? '初始化并进入'
+                          : (_registerMode ? '注册并进入' : '登录')),
                 ),
                 const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => setState(() => _registerMode = !_registerMode),
-                  child: Text(_registerMode ? '已有账号？去登录' : '没有账号？注册一个'),
-                ),
+                if (!_setupMode)
+                  TextButton(
+                    onPressed: () => setState(() => _registerMode = !_registerMode),
+                    child: Text(_registerMode ? '已有账号？去登录' : '没有账号？注册一个'),
+                  ),
                 const SizedBox(height: 4),
                 Text(
-                  '这是该服务器上的独立账号。换服务器需要重新注册。',
+                  _setupMode
+                      ? '该服务器尚未初始化。请使用管理员提供的初始化令牌创建第一个账号（Owner）。'
+                      : '这是该服务器上的独立账号。换服务器需要重新注册。',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
