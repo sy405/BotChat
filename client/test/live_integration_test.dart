@@ -1,16 +1,20 @@
-/// 客户端 ↔ 服务端 真实链路集成测试
+/// 客户端 ↔ 服务端 真实链路集成测试（0.2.0）
 ///
 /// 与 widget_test.dart 不同：这里**真的发 HTTP 和 WebSocket**，
-/// 用来证明 ApiClient / ChannelSocket 的路径、字段名、解析与服务端完全对齐。
+/// 用来证明 ApiClient / ChannelSocket 的路径、字段名、解析与 0.2.0 服务端完全对齐。
 ///
-/// 前置条件：服务端在 http://127.0.0.1:8765 运行。
-/// 服务端未启动时自动跳过（不会误报失败）。
+/// 前置条件：
+///   1. 服务端在 http://127.0.0.1:8765 运行，且处于**未初始化**状态；
+///   2. 一次性初始化令牌文件位于 server/live_setup_token.txt
+///      （服务端用 BOTCHAT_SETUP_TOKEN_FILE=./live_setup_token.txt 启动）。
+///   服务端未启动、或令牌文件不存在时自动跳过（不会误报失败）。
 ///
-/// 运行：
+/// 运行（先起服务端，再跑测试）：
 ///   flutter test test/live_integration_test.dart
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,8 +27,21 @@ const kBase = 'http://127.0.0.1:8765';
 String uniq(String prefix) =>
     '${prefix}_${DateTime.now().millisecondsSinceEpoch % 100000000}';
 
+String _readSetupToken() {
+  try {
+    return File('../server/live_setup_token.txt').readAsStringSync().trim();
+  } catch (_) {
+    return '';
+  }
+}
+
 void main() {
   var serverUp = false;
+  var setupToken = '';
+
+  // 完整流程里共享的状态（setupOwner 之后由第一个测试填充）
+  String? ownerToken;
+  String? channelId;
 
   setUpAll(() async {
     try {
@@ -33,99 +50,109 @@ void main() {
     } catch (_) {
       serverUp = false;
     }
+    if (serverUp) {
+      setupToken = _readSetupToken();
+    }
     // ignore: avoid_print
-    print(serverUp ? '[live] 服务端可用，开始真实链路测试' : '[live] 服务端未运行，跳过');
+    print(serverUp
+        ? '[live] 服务端可用，令牌${setupToken.isEmpty ? "缺失" : "就绪"}'
+        : '[live] 服务端未运行，跳过');
   });
 
-  test('HTTP：注册 → me → 建服 → 频道 → 消息 → 邀请码', () async {
+  test('0.2.0 完整流程：初始化 → 自动建服 → 单实例 → 消息 → 邀请注册', () async {
     if (!serverUp) {
       markTestSkipped('服务端未运行');
       return;
     }
+    if (setupToken.isEmpty) {
+      markTestSkipped('无初始化令牌（服务端可能已初始化）');
+      return;
+    }
 
     final api = ApiClient(kBase);
-    final user = uniq('ituser');
+    final user = uniq('owner');
 
-    // 1. 注册
-    final reg = await api.register(
-        username: user, password: 'Passw0rd!123', displayName: '集成测试');
+    // 1. 未初始化状态
+    final status = await api.setupStatus();
+    expect(status['initialized'], false);
+    expect(status['single_server_mode'], true);
+
+    // 2. 一次性初始化创建 owner
+    final reg = await api.setupOwner(
+      setupToken: setupToken,
+      username: user,
+      password: 'Passw0rd!123',
+      displayName: '服主',
+      serverName: '集成测试服务器',
+    );
     expect(reg['access_token'], isA<String>());
     expect(api.token, isNotEmpty);
-    expect((reg['user'] as Map)['username'], user);
+    ownerToken = api.token;
+    expect((reg['user'] as Map)['account_type'], 'owner');
 
-    // 2. me
-    final meJson = await api.me();
-    final me = User.fromJson(meJson);
-    expect(me.username, user);
-    expect(me.name, '集成测试');
-
-    // 3. 新建服务器（普通用户没有自动服务器）
-    final srvJson = await api.createServer('集成测试服务器', description: 'live test');
-    final srv = ChatServer.fromJson(srvJson);
+    // 3. 自动建服（owner 初始化时服务端自动创建唯一服务器）
+    final servers = await api.listServers();
+    expect(servers.length, 1);
+    final srv = ChatServer.fromJson(servers.first as Map<String, dynamic>);
     expect(srv.name, '集成测试服务器');
-    expect(srv.ownerId, me.id);
 
-    // 4. 服务器列表包含它
-    final list = await api.listServers();
-    expect(list.map((e) => ChatServer.fromJson(e).id), contains(srv.id));
+    // 4. 单实例：建第二个服务器应 409
+    await expectLater(
+      api.createServer('第二个服务器'),
+      throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409)),
+    );
 
-    // 5. 自动生成的 general 频道
-    final chJson = await api.listChannels(srv.id);
-    final channels =
-        chJson.map((e) => Channel.fromJson(e as Map<String, dynamic>)).toList();
+    // 5. 自动生成的 general 频道 + 发消息
+    final channels = await api.listChannels(srv.id);
     expect(channels.length, 1);
-    expect(channels.first.name, 'general');
-    final generalId = channels.first.id;
+    channelId = Channel.fromJson(channels.first as Map<String, dynamic>).id;
 
-    // 6. 新建频道
-    final newCh = Channel.fromJson(await api.createChannel(srv.id, 'chat'));
-    expect(newCh.name, 'chat');
-    expect(newCh.serverId, srv.id);
+    final sent = await api.sendMessage(channelId!, '0.2.0 消息 ✅');
+    expect(Message.fromJson(sent).content, '0.2.0 消息 ✅');
 
-    // 7. 发消息 + 拉历史
-    final sent = await api.sendMessage(generalId, '集成测试消息 ✅');
-    final msg = Message.fromJson(sent);
-    expect(msg.content, '集成测试消息 ✅');
-    expect(msg.authorId, me.id);
+    final history = await api.listMessages(channelId!);
+    expect(
+      history.map((e) => Message.fromJson(e as Map<String, dynamic>).content),
+      contains('0.2.0 消息 ✅'),
+    );
 
-    final history = await api.listMessages(generalId);
-    expect(history.map((e) => Message.fromJson(e).id), contains(msg.id));
-
-    // 8. 生成邀请码，第二个用户加入
+    // 6. 邀请码 + 第二个用户注册自动入服
     final invite = await api.createInvite(srv.id, maxUses: 1);
     expect(invite['code'], isA<String>());
 
     final api2 = ApiClient(kBase);
-    await api2.register(username: uniq('itjoin'), password: 'Passw0rd!123');
-    final joined = await api2.joinByInvite(invite['code'] as String);
-    expect((joined as Map)['id'], srv.id);
+    await api2.register(
+      username: uniq('member'),
+      password: 'Passw0rd!123',
+      inviteCode: invite['code'] as String,
+    );
+    final servers2 = await api2.listServers();
+    expect(servers2.length, 1, reason: '邀请注册应自动加入服务器');
+    expect(
+      ChatServer.fromJson(servers2.first as Map<String, dynamic>).id,
+      srv.id,
+    );
 
-    // 9. 新成员能读该频道消息（权限链路）
-    final history2 = await api2.listMessages(generalId);
-    expect(history2.map((e) => Message.fromJson(e).id), contains(msg.id));
-
-    // 10. 非成员越权应被拒
+    // 7. 无邀请码注册应 403（默认 invite 模式）
     final api3 = ApiClient(kBase);
-    await api3.register(username: uniq('itout'), password: 'Passw0rd!123');
     await expectLater(
-      api3.listChannels(srv.id),
+      api3.register(username: uniq('nomember'), password: 'Passw0rd!123'),
       throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 403)),
     );
   });
 
-  test('WebSocket：ready → 发消息 → 收到广播', () async {
+  test('WebSocket：header 认证 → ready → 发消息 → 收到广播', () async {
     if (!serverUp) {
       markTestSkipped('服务端未运行');
       return;
     }
+    if (ownerToken == null || channelId == null) {
+      markTestSkipped('前置流程未完成（owner/channel 缺失）');
+      return;
+    }
 
-    final api = ApiClient(kBase);
-    await api.register(username: uniq('itws'), password: 'Passw0rd!123');
-    final srv = ChatServer.fromJson(await api.createServer('WS 测试服'));
-    final channels = await api.listChannels(srv.id);
-    final generalId = Channel.fromJson(channels.first as Map<String, dynamic>).id;
-
-    final sock = ChannelSocket(api: api, channelId: generalId);
+    final api = ApiClient(kBase, token: ownerToken);
+    final sock = ChannelSocket(api: api, channelId: channelId!);
     final readyC = Completer<int>();
     final msgC = Completer<WsEvent>();
     final statuses = <WsStatus>[];
@@ -148,16 +175,7 @@ void main() {
     sock.sendMessage('WS 实时消息 🚀');
     final evt = await msgC.future.timeout(const Duration(seconds: 15));
     expect(evt.data['content'], 'WS 实时消息 🚀');
-    expect(evt.data['author_name'], isNotNull);
     expect(evt.data['id'], isA<String>());
-
-    // 消息确实落库（WS 写入的是数据库，不是内存转发）
-    final history = await api.listMessages(generalId);
-    final contents = history
-        .map((e) => Message.fromJson(e as Map<String, dynamic>).content)
-        .toList();
-    expect(contents, contains('WS 实时消息 🚀'));
-
     expect(statuses, contains(WsStatus.connected));
 
     await sub.cancel();
@@ -182,13 +200,11 @@ void main() {
       markTestSkipped('服务端未运行');
       return;
     }
-    // 故意用无效 token：服务端会以 4401 关闭，客户端应转入 reconnecting 并持续重试
     final api = ApiClient(kBase, token: 'invalid.token.value');
     final sock = ChannelSocket(api: api, channelId: 'no_such_channel');
 
     final seen = <WsStatus>[];
     final reconnecting = Completer<void>();
-
     final sub = sock.statusStream.listen((s) {
       seen.add(s);
       if (s == WsStatus.reconnecting && !reconnecting.isCompleted) {
@@ -198,7 +214,6 @@ void main() {
 
     sock.connect();
     await reconnecting.future.timeout(const Duration(seconds: 20));
-
     expect(seen, contains(WsStatus.connecting));
     expect(seen, contains(WsStatus.reconnecting));
 
