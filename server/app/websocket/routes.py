@@ -14,7 +14,7 @@ from ..core.database import SessionLocal
 from ..core.rate_limit import limiters
 from ..core.security import decode_token
 from ..core.tickets import consume_ticket
-from ..models.base import Channel, Member, User
+from ..models.base import Channel, ChannelMember, ChannelType, Member, User
 from ..services.messages import create_message
 from .hub import hub
 
@@ -99,6 +99,16 @@ async def channel_ws(ws: WebSocket, channel_id: str):
         if not member:
             await _reject(ws, CLOSE_FORBIDDEN, "not a member")
             return
+        # DM 频道：必须是参与者
+        if ch.channel_type == ChannelType.DM:
+            cm = (
+                db.query(ChannelMember)
+                .filter(ChannelMember.channel_id == ch.id, ChannelMember.user_id == user.id)
+                .first()
+            )
+            if not cm:
+                await _reject(ws, CLOSE_FORBIDDEN, "not a dm participant")
+                return
         user_id = user.id
         user_name = user.display_name or user.username
         user_code = member.member_code

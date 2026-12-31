@@ -8,7 +8,12 @@ from ..core.database import get_db
 from ..core.rate_limit import limiters
 from ..models.base import Channel, Member, Message, User
 from ..schemas import MessageCreate, MessageOut, MessageUpdate
-from ..services.messages import create_message, delete_message, edit_message
+from ..services.messages import (
+    create_message,
+    delete_message,
+    edit_message,
+    require_member,
+)
 from .deps import get_current_user, get_member
 
 router = APIRouter(prefix="/api/messages", tags=["messages"])
@@ -26,7 +31,7 @@ def list_messages(
     ch = db.get(Channel, channel_id)
     if not ch:
         raise HTTPException(404, "频道不存在")
-    get_member(ch.server_id, user, db)
+    require_member(db, ch, user)
 
     q = db.query(Message).filter(Message.channel_id == channel_id, Message.deleted.is_(False))
     if before:

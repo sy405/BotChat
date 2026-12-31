@@ -161,6 +161,10 @@ class TransferRequest(BaseModel):
     new_owner_id: str = Field(min_length=1, max_length=64)
 
 
+class DmCreateRequest(BaseModel):
+    peer_user_id: str = Field(min_length=1, max_length=64)
+
+
 class MessageUpdate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
 

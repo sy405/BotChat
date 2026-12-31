@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
 from ..events.bus import get_bus
-from ..models.base import Channel, Member, MemberRole, Message, User
+from ..models.base import Channel, ChannelMember, ChannelType, Member, MemberRole, Message, User
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -42,6 +42,15 @@ def _require_channel(db: Session, channel_id: str) -> Channel:
 
 
 def require_member(db: Session, ch: Channel, user: User) -> Member:
+    # DM 频道：必须是参与者
+    if ch.channel_type == ChannelType.DM:
+        cm = (
+            db.query(ChannelMember)
+            .filter(ChannelMember.channel_id == ch.id, ChannelMember.user_id == user.id)
+            .first()
+        )
+        if not cm:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "你不是该私聊的参与者")
     member = (
         db.query(Member)
         .filter(Member.server_id == ch.server_id, Member.user_id == user.id)
