@@ -27,6 +27,22 @@
 - 若 Flutter/Dart 缺少可靠原生实现，评估 FFI/Rust 核心/平台通道；
 - 群聊需要独立的群组密钥管理与成员变更重密钥，不能直接套用单聊协议。
 
+### 3.1 协议选型评审结论（2026-12-31）
+
+pub.dev 上找到两个成熟的 Dart Signal Protocol 实现：
+
+| 候选 | 版本 | 实现 | 协议能力 | 许可 |
+|---|---|---|---|---|
+| `libsignal` | 9.1.1 | Signal 官方 Rust 库的 Dart 绑定（Flutter Rust Bridge） | PQXDH + Double Ratchet + 后量子 Kyber + 群组 SenderKey + Sealed Sender + 安全码 | **AGPL-3.0** |
+| `libsignal_protocol_dart` | 0.8.2 | 纯 Dart（MixinNetwork 维护） | X3DH + Double Ratchet + 群组 SenderKey | **GPL-3.0** |
+
+**选型建议**：优先 `libsignal`（技术最优：Signal 官方实现、后量子、群组 SenderKey 现成，
+正好覆盖「群聊 E2EE」需求；预编译 Rust 库自动下载，无需用户装 Rust）。
+
+**许可待决**：两者均为 copyleft（AGPL/GPL），与客户端当前 Apache-2.0 冲突。
+需决策：客户端是否改用 AGPL-3.0（服务端不链接 libsignal，保持 Apache-2.0 不受影响）。
+在许可决策前，不引入任何加密代码。
+
 ## 4. 本版本确定的长期方向
 
 1. 账号身份与加密身份分离；
