@@ -370,4 +370,12 @@ class ApiClient {
 
   String attachmentUrl(String attachmentId) =>
       '$baseUrl/api/attachments/$attachmentId';
+
+  // ---------------- E2EE ----------------
+  Future<Map<String, dynamic>> uploadPrekey(String bundle) async =>
+      await _send('PUT', '/api/e2ee/prekey', body: {'bundle': bundle})
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> getPrekey(String userId) async =>
+      await _send('GET', '/api/e2ee/prekey/$userId') as Map<String, dynamic>;
 }

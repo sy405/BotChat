@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:libsignal/libsignal.dart';
 
 /// 单聊 E2EE 身份：设备身份密钥对 + 一次性预密钥。
@@ -54,4 +56,17 @@ class E2eeIdentity {
   List<int> get preKeyPublic => preKey.publicKey();
   List<int> get signedPreKeyPublic => signedPreKey.publicKey();
   List<int> get kyberPreKeyPublic => kyberPreKey.getPublicKey().serialize().toList();
+
+  /// 序列化为上传服务端的 prekey bundle JSON（公钥，不含私钥）。
+  String bundleJson() => jsonEncode({
+        'identity_key': base64Encode(identityPublicKey),
+        'pre_key_id': preKey.id(),
+        'pre_key_public': base64Encode(preKeyPublic),
+        'signed_pre_key_id': signedPreKey.id(),
+        'signed_pre_key_public': base64Encode(signedPreKeyPublic),
+        'signed_pre_key_signature': base64Encode(signedPreKey.signature()),
+        'kyber_pre_key_id': kyberPreKey.id(),
+        'kyber_pre_key_public': base64Encode(kyberPreKeyPublic),
+        'kyber_pre_key_signature': base64Encode(kyberPreKey.signature()),
+      });
 }
