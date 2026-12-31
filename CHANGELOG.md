@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.1（2026-12-31）
+
+### Added
+
+- 设备管理：`Device` 模型 + `POST /api/devices/register`、`GET /api/devices`、`POST /api/devices/{id}/activate`、`DELETE /api/devices/{id}`；首台设备自动授权、后续设备待确认；客户端「我的设备」页。
+- 所有权转移：`POST /api/servers/{id}/transfer`（原 Owner 降级为普通成员）。
+- 私聊（DM）：`ChannelMember` 表 + `POST /api/channels/dm`；DM 读写仅限参与者。
+- 连接描述与指纹校验：客户端拉取 `GET /connect`，持久化 server_id + fingerprint，打开服务器时做 TOFU 校验。
+- 客户端成员管理 UI（角色调整、踢出、转移所有权）、DM 入口。
+- 客户端消息编辑/撤回（对接 `message_updated` / `message_deleted` 事件）。
+- 客户端幂等发送（client_msg_id）+ 断线重连后消息补拉。
+
+### Fixed
+
+- 修复 `list_messages` 只校验服务器成员、未校验 DM 参与者，导致任意成员可读私聊的漏洞。
+- 服务端测试 Windows 编码兼容（test_migrations subprocess encoding、alembic.ini）。
+- `live_integration_test` 重写为 0.2.0 协议（初始化 → 单实例 → 邀请注册 → WS）。
+
 ## 0.2.0（2026-12-12）
 
 ### Architecture (2026-12 decisions)

@@ -23,7 +23,7 @@ class Settings(BaseSettings):
 
     # 基础
     app_name: str = "Bot Chat"
-    version: str = "0.2.0"
+    version: str = "0.2.1"
     debug: bool = False
     # 单独控制 SQL echo，避免 debug 模式把全部 SQL 刷进日志
     sql_echo: bool = False
