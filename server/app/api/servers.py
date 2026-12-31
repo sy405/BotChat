@@ -7,7 +7,7 @@ from ..core.config import get_settings
 from ..core.database import get_db
 from ..core.member_code import allocate_member_code
 from ..models.base import Channel, ChannelType, Member, MemberRole, Server, User
-from ..schemas import ChannelOut, MemberOut, MemberUpdate, ServerCreate, ServerOut
+from ..schemas import ChannelOut, MemberOut, MemberUpdate, ServerCreate, ServerOut, TransferRequest
 from ..websocket.hub import hub
 from .deps import get_current_user, get_member
 
@@ -226,6 +226,54 @@ async def remove_member(
     db.delete(target)
     db.commit()
     await hub.close_user(user_id, code=4403, reason="removed from server")
+
+
+@router.post("/{server_id}/transfer", response_model=ServerOut)
+def transfer_ownership(
+    server_id: str,
+    body: TransferRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """转移所有权：原 OWNER 降级为普通成员（决策基线第 3 条）。
+
+    原子完成：Server.owner_id 更新 + 原 owner 降级 + 新 owner 升任。
+    """
+    srv = db.get(Server, server_id)
+    if not srv:
+        raise HTTPException(404, "服务器不存在")
+    actor = get_member(server_id, user, db)
+    if actor.role != MemberRole.OWNER:
+        raise HTTPException(403, "只有服务器所有者可以转移所有权")
+    if body.new_owner_id == user.id:
+        raise HTTPException(400, "不能转移给自己")
+
+    target = (
+        db.query(Member)
+        .filter(Member.server_id == server_id, Member.user_id == body.new_owner_id)
+        .first()
+    )
+    if not target:
+        raise HTTPException(404, "目标成员不存在")
+
+    old_owner_id = srv.owner_id
+    srv.owner_id = body.new_owner_id
+
+    # 原 owner 降级为普通成员（决策基线第 3 条）
+    old_owner_member = (
+        db.query(Member)
+        .filter(Member.server_id == server_id, Member.user_id == old_owner_id)
+        .first()
+    )
+    if old_owner_member:
+        old_owner_member.role = MemberRole.MEMBER
+
+    # 新 owner 升任
+    target.role = MemberRole.OWNER
+
+    db.commit()
+    db.refresh(srv)
+    return ServerOut.model_validate(srv)
 
 
 @router.delete("/{server_id}", status_code=204)

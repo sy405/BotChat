@@ -157,6 +157,10 @@ class MemberUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class TransferRequest(BaseModel):
+    new_owner_id: str = Field(min_length=1, max_length=64)
+
+
 class MessageUpdate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
 
