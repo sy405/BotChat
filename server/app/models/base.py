@@ -212,3 +212,25 @@ class ChannelMember(Base):
     channel_id: Mapped[str] = mapped_column(String(32), ForeignKey("channels.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Attachment(Base):
+    """媒体附件（图片/视频/文件）。当前为明文存储；E2EE 附件预留 encrypted/key_meta。"""
+
+    __tablename__ = "attachments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    channel_id: Mapped[str] = mapped_column(String(32), ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    uploader_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    file_name: Mapped[str] = mapped_column(String(256))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # E2EE 预留：文件加密标记与密钥元数据（阶段 6 后续）
+    encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    key_meta: Mapped[str | None] = mapped_column(Text, nullable=True)
+    storage_path: Mapped[str] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    channel: Mapped["Channel"] = relationship()
