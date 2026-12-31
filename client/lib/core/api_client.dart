@@ -270,4 +270,24 @@ class ApiClient {
   Future<Map<String, dynamic>> health() async =>
       await _send('GET', '/health', timeout: const Duration(seconds: 8))
           as Map<String, dynamic>;
+
+  // ---------------- 设备管理 ----------------
+  Future<Map<String, dynamic>> registerDevice({
+    required String deviceId,
+    required String deviceName,
+  }) async =>
+      await _send('POST', '/api/devices/register', body: {
+        'device_id': deviceId,
+        'device_name': deviceName,
+      }) as Map<String, dynamic>;
+
+  Future<List<dynamic>> listDevices() async =>
+      await _send('GET', '/api/devices') as List<dynamic>;
+
+  Future<Map<String, dynamic>> activateDevice(String deviceId) async =>
+      await _send('POST', '/api/devices/$deviceId/activate')
+          as Map<String, dynamic>;
+
+  Future<void> removeDevice(String deviceId) async =>
+      await _send('DELETE', '/api/devices/$deviceId');
 }

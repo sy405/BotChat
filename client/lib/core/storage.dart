@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,10 +38,23 @@ class SavedServer {
       );
 }
 
-/// 轻量本地存储：服务器列表 + 各服务器登录态 + 上次打开的服务器
+/// 轻量本地存储：服务器列表 + 各服务器登录态 + 上次打开的服务器 + 设备标识
 class LocalStore {
   static const _kServers = 'botchat.servers.v1';
   static const _kLast = 'botchat.lastServer.v1';
+  static const _kDeviceId = 'botchat.deviceId.v1';
+
+  /// 本机设备标识：首次生成后持久化，用于服务器端的设备管理。
+  Future<String> loadOrCreateDeviceId() async {
+    final sp = await SharedPreferences.getInstance();
+    final existing = sp.getString(_kDeviceId);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final rnd = Random();
+    final hex = List.generate(8, (_) => rnd.nextInt(16).toRadixString(16)).join();
+    final id = 'dev_${DateTime.now().millisecondsSinceEpoch}_$hex';
+    await sp.setString(_kDeviceId, id);
+    return id;
+  }
 
   Future<List<SavedServer>> loadServers() async {
     final sp = await SharedPreferences.getInstance();

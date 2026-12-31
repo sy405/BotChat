@@ -31,6 +31,7 @@ class AppState extends ChangeNotifier {
   bool busy = false;
   String? error;
   bool booted = false;
+  String? _deviceId;
 
   bool get loggedIn => me != null;
   bool get hasChannel => activeChannel != null;
@@ -159,6 +160,33 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------- 设备 ----------------
+  Future<String> _currentDeviceId() async {
+    _deviceId ??= await _store.loadOrCreateDeviceId();
+    return _deviceId!;
+  }
+
+  /// 登录后登记当前设备；失败静默（旧服务端无该接口时不影响登录）。
+  Future<void> _registerCurrentDevice() async {
+    try {
+      final id = await _currentDeviceId();
+      await api!.registerDevice(deviceId: id, deviceName: '我的设备');
+    } catch (_) {}
+  }
+
+  Future<List<dynamic>> listDevices() async =>
+      api == null ? [] : await api!.listDevices();
+
+  Future<void> activateDevice(String deviceId) async {
+    if (api == null) return;
+    await api!.activateDevice(deviceId);
+  }
+
+  Future<void> removeDevice(String deviceId) async {
+    if (api == null) return;
+    await api!.removeDevice(deviceId);
+  }
+
   // ---------------- 服务器初始化 ----------------
   Future<Map<String, dynamic>> setupStatus() async {
     if (api == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');
@@ -189,6 +217,7 @@ class AppState extends ChangeNotifier {
         ..userId = me!.id;
       await _store.saveServers(savedServers);
       await loadGuilds();
+      await _registerCurrentDevice();
       await _store.saveLastServer(current!.baseUrl);
     });
     await _awaitBusy();
@@ -207,6 +236,7 @@ class AppState extends ChangeNotifier {
         ..userId = me!.id;
       await _store.saveServers(savedServers);
       await loadGuilds();
+      await _registerCurrentDevice();
       await _store.saveLastServer(current!.baseUrl);
     });
     await _awaitBusy();
@@ -234,6 +264,7 @@ class AppState extends ChangeNotifier {
         ..userId = me!.id;
       await _store.saveServers(savedServers);
       await loadGuilds();
+      await _registerCurrentDevice();
       await _store.saveLastServer(current!.baseUrl);
     });
     await _awaitBusy();

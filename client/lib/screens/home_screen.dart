@@ -143,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const PopupMenuItem(value: 'join', child: Text('用邀请码加入服务器')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'profile', child: Text('编辑资料')),
+              const PopupMenuItem(value: 'devices', child: Text('我的设备')),
               // 独立实例架构：每个实例只有一个服务器；只有旧的多 Server 库才显示切换
               if (app.guilds.length > 1)
                 const PopupMenuItem(value: 'switch', child: Text('切换服务器')),
@@ -216,6 +217,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await _promptText('加入服务器', '邀请码', '粘贴邀请码', (t) => app.joinByInvite(t));
       case 'profile':
         await _showProfileDialog(app);
+      case 'devices':
+        await _showDevicesDialog(app);
       case 'switch':
         if (!mounted) return;
         await Navigator.pushReplacement(
@@ -226,6 +229,82 @@ class _HomeScreenState extends State<HomeScreen> {
         await Navigator.pushReplacement(
             context, MaterialPageRoute(builder: (_) => const ServersScreen()));
     }
+  }
+
+  Future<void> _showDevicesDialog(AppState app) async {
+    Future<List<dynamic>> reload() async {
+      try {
+        return await app.listDevices();
+      } catch (_) {
+        return [];
+      }
+    }
+
+    var devices = await reload();
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('我的设备'),
+          content: SizedBox(
+            width: 420,
+            child: devices.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('暂无设备记录'),
+                  )
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final d in devices)
+                        ListTile(
+                          leading: Icon(
+                            d['is_active'] == true
+                                ? Icons.devices
+                                : Icons.phonelink_lock,
+                          ),
+                          title: Text(d['device_name'] as String? ?? '未知设备'),
+                          subtitle:
+                              Text(d['is_active'] == true ? '已授权' : '待确认'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (d['is_active'] != true)
+                                IconButton(
+                                  tooltip: '确认授权',
+                                  icon: const Icon(Icons.check_circle_outline),
+                                  onPressed: () async {
+                                    await app.activateDevice(
+                                        d['device_id'] as String);
+                                    devices = await reload();
+                                    setState(() {});
+                                  },
+                                ),
+                              IconButton(
+                                tooltip: '移除',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () async {
+                                  await app.removeDevice(
+                                      d['device_id'] as String);
+                                  devices = await reload();
+                                  setState(() {});
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showProfileDialog(AppState app) async {
