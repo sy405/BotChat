@@ -93,6 +93,7 @@ class Message {
     this.authorName,
     this.authorCode,
     this.attachmentId,
+    this.encrypted = false,
     this.pending = false,
     this.failed = false,
   });
@@ -105,6 +106,7 @@ class Message {
   final String? authorName;
   final String? authorCode;
   final String? attachmentId;
+  final bool encrypted;
   final bool pending;
   final bool failed;
 
@@ -131,5 +133,6 @@ class Message {
         authorName: authorName ?? j['author_name'] as String?,
         authorCode: j['author_code'] as String?,
         attachmentId: j['attachment_id'] as String?,
+        encrypted: j['encrypted'] == true,
       );
 }

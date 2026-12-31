@@ -95,6 +95,7 @@ class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     client_msg_id: str | None = Field(default=None, max_length=64)
     attachment_id: str | None = Field(default=None, max_length=64)
+    encrypted: bool = False
 
 
 class MessageOut(BaseModel):
@@ -106,6 +107,7 @@ class MessageOut(BaseModel):
     content: str
     author_code: str | None = None
     attachment_id: str | None = None
+    encrypted: bool = False
     created_at: datetime
     edited_at: datetime | None = None
 

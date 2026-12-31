@@ -79,7 +79,7 @@ async def send_message(
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "发送过于频繁，请稍后再试")
 
     msg, _created = await create_message(
-        db, channel_id, user, body.content, body.client_msg_id, body.attachment_id
+        db, channel_id, user, body.content, body.client_msg_id, body.attachment_id, body.encrypted
     )
     ch = db.get(Channel, msg.channel_id)
     member = (

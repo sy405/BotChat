@@ -137,6 +137,8 @@ class Message(Base):
     client_msg_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # 附件引用（可选）：消息可引用一个附件（MEDIA_PROTOCOL.md）
     attachment_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("attachments.id", ondelete="SET NULL"), nullable=True, index=True)
+    # E2EE 密文标记：content 为密文（base64）时为 True，服务端不解密
+    encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
