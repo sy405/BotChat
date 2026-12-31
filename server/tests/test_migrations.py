@@ -16,6 +16,7 @@ def _run(mode: str, db: Path) -> subprocess.CompletedProcess:
         cwd=SERVER_DIR,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
     )
 
