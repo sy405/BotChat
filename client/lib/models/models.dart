@@ -92,6 +92,7 @@ class Message {
     required this.createdAt,
     this.authorName,
     this.authorCode,
+    this.attachmentId,
     this.pending = false,
     this.failed = false,
   });
@@ -103,6 +104,7 @@ class Message {
   final DateTime createdAt;
   final String? authorName;
   final String? authorCode;
+  final String? attachmentId;
   final bool pending;
   final bool failed;
 
@@ -114,6 +116,7 @@ class Message {
         createdAt: createdAt,
         authorName: authorName,
         authorCode: authorCode,
+        attachmentId: attachmentId,
         pending: pending ?? this.pending,
         failed: failed ?? this.failed,
       );
@@ -127,5 +130,6 @@ class Message {
             DateTime.now(),
         authorName: authorName ?? j['author_name'] as String?,
         authorCode: j['author_code'] as String?,
+        attachmentId: j['attachment_id'] as String?,
       );
 }

@@ -279,10 +279,11 @@ class ApiClient {
           as List<dynamic>;
 
   Future<Map<String, dynamic>> sendMessage(String channelId, String content,
-          {String? clientMsgId}) async =>
+          {String? clientMsgId, String? attachmentId}) async =>
       await _send('POST', '/api/messages/channel/$channelId', body: {
         'content': content,
         if (clientMsgId != null) 'client_msg_id': clientMsgId,
+        if (attachmentId != null) 'attachment_id': attachmentId,
       }) as Map<String, dynamic>;
 
   Future<void> deleteMessage(String messageId) async =>

@@ -56,14 +56,38 @@ class MessageBubble extends StatelessWidget {
                     bottomRight: Radius.circular(isMine ? 4 : 16),
                   ),
                 ),
-                child: SelectableText(
-                  message.content,
-                  style: TextStyle(
-                    color: isMine ? theme.colorScheme.onPrimary : null,
-                    fontSize: 15,
-                    height: 1.35,
-                  ),
-                ),
+                child: message.attachmentId != null
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.attach_file,
+                            size: 16,
+                            color: isMine
+                                ? theme.colorScheme.onPrimary
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              message.content,
+                              style: TextStyle(
+                                color: isMine ? theme.colorScheme.onPrimary : null,
+                                fontSize: 15,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : SelectableText(
+                        message.content,
+                        style: TextStyle(
+                          color: isMine ? theme.colorScheme.onPrimary : null,
+                          fontSize: 15,
+                          height: 1.35,
+                        ),
+                      ),
               ),
             ),
             Padding(

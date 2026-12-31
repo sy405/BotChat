@@ -255,7 +255,7 @@ class AppState extends ChangeNotifier {
     await selectChannel(ch);
   }
 
-  /// 分块上传附件到当前频道。
+  /// 分块上传附件到当前频道，完成后发一条引用附件的消息。
   Future<void> uploadAttachment(
     String fileName,
     List<int> bytes, {
@@ -274,7 +274,16 @@ class AppState extends ChangeNotifier {
       final end = (i + cs < bytes.length) ? i + cs : bytes.length;
       await api!.uploadChunk(uploadId, i ~/ cs, bytes.sublist(i, end));
     }
-    await api!.completeUpload(uploadId);
+    final att = await api!.completeUpload(uploadId);
+    final j = await api!.sendMessage(
+      activeChannel!.id,
+      fileName,
+      clientMsgId: _newClientMsgId(),
+      attachmentId: att['id'] as String,
+    );
+    final m = Message.fromJson(j, authorName: me?.name);
+    messages = [...messages, m];
+    notifyListeners();
   }
 
   // ---------------- 服务器初始化 ----------------
