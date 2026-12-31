@@ -295,6 +295,11 @@ class ApiClient {
       await _send('GET', '/health', timeout: const Duration(seconds: 8))
           as Map<String, dynamic>;
 
+  // ---------------- 连接描述 ----------------
+  Future<Map<String, dynamic>> connectInfo() async =>
+      await _send('GET', '/connect', timeout: const Duration(seconds: 8))
+          as Map<String, dynamic>;
+
   // ---------------- 设备管理 ----------------
   Future<Map<String, dynamic>> registerDevice({
     required String deviceId,

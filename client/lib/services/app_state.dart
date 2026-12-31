@@ -62,15 +62,29 @@ class AppState extends ChangeNotifier {
           '如确需明文测试，请用 --dart-define=BOTCHAT_ALLOW_INSECURE_HTTP=true 重新构建。');
     }
 
-    // 先探活，确认是可用的 Bot Chat 服务端
+    // 先探活 + 拉连接描述（server_id / fingerprint），确认是 Bot Chat 服务端
     final probe = ApiClient(url);
     await probe.health();
+    String? serverId;
+    String? fingerprint;
+    try {
+      final conn = await probe.connectInfo();
+      serverId = conn['server_id'] as String?;
+      fingerprint = conn['server_fingerprint'] as String?;
+    } catch (_) {
+      // 旧服务端无 /connect，忽略
+    }
 
     final existing = savedServers.where((s) => s.baseUrl == url);
     if (existing.isNotEmpty) {
       return existing.first;
     }
-    final s = SavedServer(baseUrl: url, name: name?.trim().isNotEmpty == true ? name!.trim() : url);
+    final s = SavedServer(
+      baseUrl: url,
+      name: name?.trim().isNotEmpty == true ? name!.trim() : url,
+      serverId: serverId,
+      fingerprint: fingerprint,
+    );
     savedServers = [...savedServers, s];
     await _store.saveServers(savedServers);
     notifyListeners();
@@ -100,6 +114,25 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+
+    // 指纹校验（TOFU）：首次记录，之后变化则拒绝（防中间人）
+    try {
+      final conn = await ApiClient(s.baseUrl).connectInfo();
+      final fp = conn['server_fingerprint'] as String?;
+      if (fp != null && fp.isNotEmpty) {
+        if (s.fingerprint == null) {
+          s.fingerprint = fp;
+          await _store.saveServers(savedServers);
+        } else if (s.fingerprint != fp) {
+          error = '服务器指纹变化，可能不是同一台服务器。如确认无误，请删除该服务器后重新添加。';
+          notifyListeners();
+          return;
+        }
+      }
+    } catch (_) {
+      // /connect 失败（网络/旧服务端）不阻塞登录
+    }
+
     try {
       await refreshMe();
       await loadGuilds();

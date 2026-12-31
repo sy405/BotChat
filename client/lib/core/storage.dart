@@ -11,6 +11,8 @@ class SavedServer {
     this.token,
     this.username,
     this.userId,
+    this.serverId,
+    this.fingerprint,
   });
 
   final String baseUrl;
@@ -18,6 +20,8 @@ class SavedServer {
   String? token;
   String? username;
   String? userId;
+  String? serverId;
+  String? fingerprint;
 
   bool get hasSession => token != null && token!.isNotEmpty;
 
@@ -27,6 +31,8 @@ class SavedServer {
         'token': token,
         'username': username,
         'userId': userId,
+        'serverId': serverId,
+        'fingerprint': fingerprint,
       };
 
   factory SavedServer.fromJson(Map<String, dynamic> j) => SavedServer(
@@ -35,6 +41,8 @@ class SavedServer {
         token: j['token'] as String?,
         username: j['username'] as String?,
         userId: j['userId'] as String?,
+        serverId: j['serverId'] as String?,
+        fingerprint: j['fingerprint'] as String?,
       );
 }
 
