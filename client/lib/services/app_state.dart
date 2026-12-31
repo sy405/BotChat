@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -458,8 +459,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     _statusSub = sock.statusStream.listen((s) {
+      final wasReconnecting = wsStatus == WsStatus.reconnecting;
       wsStatus = s;
       notifyListeners();
+      // 断线重连成功后，补拉断开期间漏掉的消息
+      if (s == WsStatus.connected && wasReconnecting) {
+        _catchUp();
+      }
     });
     _evtSub = sock.events.listen((evt) {
       switch (evt.type) {
@@ -502,17 +508,45 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// 发消息：实时通道可用走 WS，否则退回 HTTP
+  String _newClientMsgId() {
+    final rnd = Random();
+    final hex =
+        List.generate(8, (_) => rnd.nextInt(16).toRadixString(16)).join();
+    return 'cmsg_${DateTime.now().millisecondsSinceEpoch}_$hex';
+  }
+
+  /// 重连后补拉缺失消息（幂等：按消息 id 去重）。
+  Future<void> _catchUp() async {
+    if (api == null || activeChannel == null) return;
+    try {
+      final j = await api!.listMessages(activeChannel!.id, limit: 50);
+      final existing = messages.map((m) => m.id).toSet();
+      final fresh = j
+          .map((e) => Message.fromJson(e as Map<String, dynamic>))
+          .where((m) => !existing.contains(m.id))
+          .toList();
+      if (fresh.isNotEmpty) {
+        messages = [...messages, ...fresh];
+        notifyListeners();
+      }
+    } catch (_) {
+      // 补拉失败不打断会话
+    }
+  }
+
+  /// 发消息：实时通道可用走 WS，否则退回 HTTP（带幂等键，重试不重复）
   Future<void> sendMessage(String text) async {
     final content = text.trim();
     if (content.isEmpty || activeChannel == null || api == null) return;
+    final clientMsgId = _newClientMsgId();
 
     if (_socket != null && wsStatus == WsStatus.connected) {
-      _socket!.sendMessage(content);
+      _socket!.sendMessage(content, clientMsgId: clientMsgId);
       return;
     }
     try {
-      final j = await api!.sendMessage(activeChannel!.id, content);
+      final j = await api!.sendMessage(activeChannel!.id, content,
+          clientMsgId: clientMsgId);
       final m = Message.fromJson(j, authorName: me?.name);
       messages = [...messages, m];
       notifyListeners();

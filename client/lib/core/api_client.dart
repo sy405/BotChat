@@ -278,9 +278,12 @@ class ApiClient {
           query: {'limit': limit, if (before != null) 'before': before})
           as List<dynamic>;
 
-  Future<Map<String, dynamic>> sendMessage(String channelId, String content) async =>
-      await _send('POST', '/api/messages/channel/$channelId',
-          body: {'content': content}) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> sendMessage(String channelId, String content,
+          {String? clientMsgId}) async =>
+      await _send('POST', '/api/messages/channel/$channelId', body: {
+        'content': content,
+        if (clientMsgId != null) 'client_msg_id': clientMsgId,
+      }) as Map<String, dynamic>;
 
   Future<void> deleteMessage(String messageId) async =>
       await _send('DELETE', '/api/messages/$messageId');

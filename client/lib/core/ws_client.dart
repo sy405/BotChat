@@ -87,8 +87,12 @@ class ChannelSocket {
     });
   }
 
-  void sendMessage(String content) {
-    _ch?.sink.add(jsonEncode({'type': 'message', 'content': content}));
+  void sendMessage(String content, {String? clientMsgId}) {
+    _ch?.sink.add(jsonEncode({
+      'type': 'message',
+      'content': content,
+      if (clientMsgId != null) 'client_msg_id': clientMsgId,
+    }));
   }
 
   void _scheduleRetry() {
