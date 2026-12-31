@@ -2,8 +2,7 @@ import 'package:libsignal/libsignal.dart';
 
 /// 单聊 E2EE 身份：设备身份密钥对 + 一次性预密钥。
 ///
-/// 原型阶段：密钥对在内存中生成，公钥可导出（后续上传服务器做 prekey bundle）。
-/// 私钥持久化需接入平台安全存储（flutter_secure_storage / Keystore / DPAPI）。
+/// identity 为长期密钥，必须持久化；prekey/signedPrekey/kyber 可重生成。
 class E2eeIdentity {
   E2eeIdentity._(this.identityKeyPair, this.preKey, this.signedPreKey, this.kyberPreKey);
 
@@ -12,33 +11,44 @@ class E2eeIdentity {
   final SignedPreKeyRecord signedPreKey;
   final KyberPreKeyRecord kyberPreKey;
 
-  /// 生成全新身份（含身份密钥、一次性预密钥、签名预密钥、后量子 Kyber 预密钥）。
   static Future<E2eeIdentity> generate() async {
     await LibSignal.init();
-    final identity = IdentityKeyPair.generate();
+    return _withIdentity(IdentityKeyPair.generate());
+  }
+
+  static Future<E2eeIdentity> deserialize(List<int> bytes) async {
+    await LibSignal.init();
+    return _withIdentity(IdentityKeyPair.deserialize(bytes: bytes));
+  }
+
+  static E2eeIdentity _withIdentity(IdentityKeyPair identity) {
     final preKeyPriv = PrivateKey.generate();
     final preKey = PreKeyRecord(
       id: 1,
       publicKey: preKeyPriv.getPublicKey(),
       privateKey: preKeyPriv,
     );
-    final signedPreKeyPriv = PrivateKey.generate();
+    final signedPriv = PrivateKey.generate();
+    final ts = BigInt.from(DateTime.now().millisecondsSinceEpoch);
     final signedPreKey = SignedPreKeyRecord(
       id: 1,
-      timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
-      publicKey: signedPreKeyPriv.getPublicKey(),
-      privateKey: signedPreKeyPriv,
-      signature: identity.sign(message: signedPreKeyPriv.getPublicKey().serialize().toList()),
+      timestamp: ts,
+      publicKey: signedPriv.getPublicKey(),
+      privateKey: signedPriv,
+      signature: identity.sign(message: signedPriv.getPublicKey().serialize().toList()),
     );
     final kyber = KyberKeyPair.generate();
     final kyberPreKey = KyberPreKeyRecord.create(
       id: 1,
-      timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
+      timestamp: ts,
       keyPair: kyber,
       signature: identity.sign(message: kyber.getPublicKey().serialize().toList()),
     );
     return E2eeIdentity._(identity, preKey, signedPreKey, kyberPreKey);
   }
+
+  /// 序列化（含私钥，需安全存储）。
+  List<int> serialize() => identityKeyPair.serialize();
 
   List<int> get identityPublicKey => identityKeyPair.publicKey;
   List<int> get preKeyPublic => preKey.publicKey();
