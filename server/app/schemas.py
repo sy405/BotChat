@@ -166,4 +166,21 @@ class PasswordChangeRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+# ---------- 设备管理 ----------
+class DeviceRegisterRequest(BaseModel):
+    device_id: str = Field(min_length=8, max_length=64)
+    device_name: str = Field(min_length=1, max_length=64)
+
+
+class DeviceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    device_id: str
+    device_name: str
+    is_active: bool
+    created_at: datetime
+    last_seen_at: datetime
+
+
 TokenResponse.model_rebuild()

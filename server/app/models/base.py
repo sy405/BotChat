@@ -176,3 +176,27 @@ class Invite(Base):
     uses: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Device(Base):
+    """用户设备：设备管理 + 为 E2EE 密钥分发预留公钥字段。
+
+    is_active 表示该设备是否已被授权。首台设备自动授权；后续设备默认
+    待确认（pending），由用户在已授权设备上手动确认或移除。
+    """
+
+    __tablename__ = "devices"
+    __table_args__ = (UniqueConstraint("user_id", "device_id", name="uq_device"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # 客户端生成的稳定设备标识（如安装时生成的 UUID）
+    device_id: Mapped[str] = mapped_column(String(64), index=True)
+    device_name: Mapped[str] = mapped_column(String(64))
+    # 设备公钥（Ed25519），E2EE 阶段使用；阶段 2 先可空预留
+    public_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    user: Mapped["User"] = relationship()
