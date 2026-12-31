@@ -267,6 +267,10 @@ class ApiClient {
   Future<void> deleteChannel(String channelId) async =>
       await _send('DELETE', '/api/channels/$channelId');
 
+  Future<Map<String, dynamic>> createDm(String peerUserId) async =>
+      await _send('POST', '/api/channels/dm', body: {'peer_user_id': peerUserId})
+          as Map<String, dynamic>;
+
   // ---------------- 消息 ----------------
   Future<List<dynamic>> listMessages(String channelId,
           {int limit = 50, String? before}) async =>

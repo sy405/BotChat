@@ -293,55 +293,64 @@ class _HomeScreenState extends State<HomeScreen> {
                               '${m['display_name'] ?? m['username']}${m['is_active'] == false ? '（已停用）' : ''}'),
                           subtitle: Text(
                               '${m['member_code'] ?? ''} · ${roleLabel[m['role']] ?? m['role']}'),
-                          trailing: (isAdmin &&
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (m['user_id'] != meId)
+                                IconButton(
+                                  tooltip: '私聊',
+                                  icon: const Icon(Icons.chat_bubble_outline),
+                                  onPressed: () async {
+                                    Navigator.pop(ctx);
+                                    await app.openDm(m['user_id'] as String);
+                                  },
+                                ),
+                              if (isAdmin &&
                                   m['user_id'] != meId &&
-                                  m['role'] != 'owner')
-                              ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isOwner) ...[
-                                      IconButton(
-                                        tooltip: m['role'] == 'admin'
-                                            ? '取消管理员'
-                                            : '设为管理员',
-                                        icon: Icon(m['role'] == 'admin'
-                                            ? Icons.admin_panel_settings
-                                            : Icons.person_add_alt_1),
-                                        onPressed: () async {
-                                          await app.updateMember(
-                                            m['user_id'] as String,
-                                            role: m['role'] == 'admin'
-                                                ? 'member'
-                                                : 'admin',
-                                          );
-                                          members = await reload();
-                                          setState(() {});
-                                        },
-                                      ),
-                                      IconButton(
-                                        tooltip: '转移所有权',
-                                        icon: const Icon(Icons.swap_horiz),
-                                        onPressed: () async {
-                                          await app.transferOwnership(
-                                              m['user_id'] as String);
-                                          members = await reload();
-                                          setState(() {});
-                                        },
-                                      ),
-                                    ],
-                                    IconButton(
-                                      tooltip: '踢出',
-                                      icon: const Icon(Icons.person_remove),
-                                      onPressed: () async {
-                                        await app.kickMember(
-                                            m['user_id'] as String);
-                                        members = await reload();
-                                        setState(() {});
-                                      },
-                                    ),
-                                  ],
-                                )
-                              : null,
+                                  m['role'] != 'owner') ...[
+                                if (isOwner) ...[
+                                  IconButton(
+                                    tooltip: m['role'] == 'admin'
+                                        ? '取消管理员'
+                                        : '设为管理员',
+                                    icon: Icon(m['role'] == 'admin'
+                                        ? Icons.admin_panel_settings
+                                        : Icons.person_add_alt_1),
+                                    onPressed: () async {
+                                      await app.updateMember(
+                                        m['user_id'] as String,
+                                        role: m['role'] == 'admin'
+                                            ? 'member'
+                                            : 'admin',
+                                      );
+                                      members = await reload();
+                                      setState(() {});
+                                    },
+                                  ),
+                                  IconButton(
+                                    tooltip: '转移所有权',
+                                    icon: const Icon(Icons.swap_horiz),
+                                    onPressed: () async {
+                                      await app.transferOwnership(
+                                          m['user_id'] as String);
+                                      members = await reload();
+                                      setState(() {});
+                                    },
+                                  ),
+                                ],
+                                IconButton(
+                                  tooltip: '踢出',
+                                  icon: const Icon(Icons.person_remove),
+                                  onPressed: () async {
+                                    await app.kickMember(
+                                        m['user_id'] as String);
+                                    members = await reload();
+                                    setState(() {});
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                     ],
                   ),

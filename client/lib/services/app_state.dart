@@ -243,6 +243,17 @@ class AppState extends ChangeNotifier {
     await api!.transferOwnership(activeServer!.id, newOwnerId);
   }
 
+  /// 创建（或获取）与某人的私聊频道并切过去。
+  Future<void> openDm(String peerUserId) async {
+    if (api == null) return;
+    final j = await api!.createDm(peerUserId);
+    final ch = Channel.fromJson(j);
+    if (!channels.any((c) => c.id == ch.id)) {
+      channels = [...channels, ch];
+    }
+    await selectChannel(ch);
+  }
+
   // ---------------- 服务器初始化 ----------------
   Future<Map<String, dynamic>> setupStatus() async {
     if (api == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');
