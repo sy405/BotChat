@@ -187,6 +187,29 @@ class AppState extends ChangeNotifier {
     await api!.removeDevice(deviceId);
   }
 
+  // ---------------- 成员管理 ----------------
+  Future<List<dynamic>> listMembers({String? q}) async =>
+      activeServer == null
+          ? []
+          : await api!.listMembers(activeServer!.id, q: q);
+
+  Future<void> updateMember(String userId,
+      {String? role, bool? isActive}) async {
+    if (api == null || activeServer == null) return;
+    await api!.updateMember(activeServer!.id, userId,
+        role: role, isActive: isActive);
+  }
+
+  Future<void> kickMember(String userId) async {
+    if (api == null || activeServer == null) return;
+    await api!.removeMember(activeServer!.id, userId);
+  }
+
+  Future<void> transferOwnership(String newOwnerId) async {
+    if (api == null || activeServer == null) return;
+    await api!.transferOwnership(activeServer!.id, newOwnerId);
+  }
+
   // ---------------- 服务器初始化 ----------------
   Future<Map<String, dynamic>> setupStatus() async {
     if (api == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');

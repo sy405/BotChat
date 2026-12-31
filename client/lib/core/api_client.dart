@@ -230,6 +230,30 @@ class ApiClient {
   Future<void> deleteServer(String serverId) async =>
       await _send('DELETE', '/api/servers/$serverId');
 
+  // ---------------- 成员管理 ----------------
+  Future<List<dynamic>> listMembers(String serverId, {String? q}) async =>
+      await _send('GET', '/api/servers/$serverId/members',
+          query: q != null && q.isNotEmpty ? {'q': q} : null) as List<dynamic>;
+
+  Future<Map<String, dynamic>> updateMember(
+    String serverId,
+    String userId, {
+    String? role,
+    bool? isActive,
+  }) async =>
+      await _send('PATCH', '/api/servers/$serverId/members/$userId', body: {
+        if (role != null) 'role': role,
+        if (isActive != null) 'is_active': isActive,
+      }) as Map<String, dynamic>;
+
+  Future<void> removeMember(String serverId, String userId) async =>
+      await _send('DELETE', '/api/servers/$serverId/members/$userId');
+
+  Future<Map<String, dynamic>> transferOwnership(
+          String serverId, String newOwnerId) async =>
+      await _send('POST', '/api/servers/$serverId/transfer',
+          body: {'new_owner_id': newOwnerId}) as Map<String, dynamic>;
+
   // ---------------- 频道 ----------------
   Future<List<dynamic>> listChannels(String serverId) async =>
       await _send('GET', '/api/servers/$serverId/channels') as List<dynamic>;

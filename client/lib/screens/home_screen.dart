@@ -144,6 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'profile', child: Text('编辑资料')),
               const PopupMenuItem(value: 'devices', child: Text('我的设备')),
+              const PopupMenuItem(value: 'members', child: Text('成员管理')),
               // 独立实例架构：每个实例只有一个服务器；只有旧的多 Server 库才显示切换
               if (app.guilds.length > 1)
                 const PopupMenuItem(value: 'switch', child: Text('切换服务器')),
@@ -219,6 +220,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await _showProfileDialog(app);
       case 'devices':
         await _showDevicesDialog(app);
+      case 'members':
+        await _showMembersDialog(app);
       case 'switch':
         if (!mounted) return;
         await Navigator.pushReplacement(
@@ -229,6 +232,127 @@ class _HomeScreenState extends State<HomeScreen> {
         await Navigator.pushReplacement(
             context, MaterialPageRoute(builder: (_) => const ServersScreen()));
     }
+  }
+
+  Future<void> _showMembersDialog(AppState app) async {
+    if (app.activeServer == null) return;
+    final meId = app.me?.id;
+
+    Future<List<dynamic>> reload() async {
+      try {
+        return await app.listMembers();
+      } catch (_) {
+        return [];
+      }
+    }
+
+    var members = await reload();
+    if (!mounted) return;
+
+    String myRole = 'member';
+    for (final m in members) {
+      if (m['user_id'] == meId) {
+        myRole = (m['role'] as String?) ?? 'member';
+        break;
+      }
+    }
+    final isOwner = myRole == 'owner';
+    final isAdmin = myRole == 'admin' || isOwner;
+
+    const roleLabel = {
+      'owner': '所有者',
+      'admin': '管理员',
+      'member': '成员',
+    };
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('成员管理'),
+          content: SizedBox(
+            width: 460,
+            child: members.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(16), child: Text('暂无成员'))
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final m in members)
+                        ListTile(
+                          dense: true,
+                          leading: CircleAvatar(
+                            radius: 16,
+                            child: Text(((m['display_name'] as String?) ??
+                                        m['username'] as String? ??
+                                        '?')
+                                    .substring(0, 1)
+                                    .toUpperCase()),
+                          ),
+                          title: Text(
+                              '${m['display_name'] ?? m['username']}${m['is_active'] == false ? '（已停用）' : ''}'),
+                          subtitle: Text(
+                              '${m['member_code'] ?? ''} · ${roleLabel[m['role']] ?? m['role']}'),
+                          trailing: (isAdmin &&
+                                  m['user_id'] != meId &&
+                                  m['role'] != 'owner')
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isOwner) ...[
+                                      IconButton(
+                                        tooltip: m['role'] == 'admin'
+                                            ? '取消管理员'
+                                            : '设为管理员',
+                                        icon: Icon(m['role'] == 'admin'
+                                            ? Icons.admin_panel_settings
+                                            : Icons.person_add_alt_1),
+                                        onPressed: () async {
+                                          await app.updateMember(
+                                            m['user_id'] as String,
+                                            role: m['role'] == 'admin'
+                                                ? 'member'
+                                                : 'admin',
+                                          );
+                                          members = await reload();
+                                          setState(() {});
+                                        },
+                                      ),
+                                      IconButton(
+                                        tooltip: '转移所有权',
+                                        icon: const Icon(Icons.swap_horiz),
+                                        onPressed: () async {
+                                          await app.transferOwnership(
+                                              m['user_id'] as String);
+                                          members = await reload();
+                                          setState(() {});
+                                        },
+                                      ),
+                                    ],
+                                    IconButton(
+                                      tooltip: '踢出',
+                                      icon: const Icon(Icons.person_remove),
+                                      onPressed: () async {
+                                        await app.kickMember(
+                                            m['user_id'] as String);
+                                        members = await reload();
+                                        setState(() {});
+                                      },
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showDevicesDialog(AppState app) async {
