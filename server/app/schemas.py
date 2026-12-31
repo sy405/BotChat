@@ -206,4 +206,16 @@ class AttachmentOut(BaseModel):
     created_at: datetime
 
 
+class UploadInitRequest(BaseModel):
+    channel_id: str = Field(min_length=1, max_length=64)
+    file_name: str = Field(min_length=1, max_length=256)
+    size: int = Field(ge=1)
+    mime_type: str | None = Field(default=None, max_length=128)
+
+
+class UploadInitOut(BaseModel):
+    upload_id: str
+    chunk_size: int
+
+
 TokenResponse.model_rebuild()
