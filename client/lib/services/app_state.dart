@@ -255,6 +255,28 @@ class AppState extends ChangeNotifier {
     await selectChannel(ch);
   }
 
+  /// 分块上传附件到当前频道。
+  Future<void> uploadAttachment(
+    String fileName,
+    List<int> bytes, {
+    String? mimeType,
+  }) async {
+    if (api == null || activeChannel == null) return;
+    final init = await api!.initUpload(
+      channelId: activeChannel!.id,
+      fileName: fileName,
+      size: bytes.length,
+      mimeType: mimeType,
+    );
+    final uploadId = init['upload_id'] as String;
+    final cs = (init['chunk_size'] as num?)?.toInt() ?? (1024 * 1024);
+    for (var i = 0; i < bytes.length; i += cs) {
+      final end = (i + cs < bytes.length) ? i + cs : bytes.length;
+      await api!.uploadChunk(uploadId, i ~/ cs, bytes.sublist(i, end));
+    }
+    await api!.completeUpload(uploadId);
+  }
+
   // ---------------- 服务器初始化 ----------------
   Future<Map<String, dynamic>> setupStatus() async {
     if (api == null) throw ApiException(0, '服务器会话未初始化，请重新添加服务器');

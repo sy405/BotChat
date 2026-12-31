@@ -330,4 +330,43 @@ class ApiClient {
 
   Future<void> removeDevice(String deviceId) async =>
       await _send('DELETE', '/api/devices/$deviceId');
+
+  // ---------------- 附件 ----------------
+  Future<Map<String, dynamic>> initUpload({
+    required String channelId,
+    required String fileName,
+    required int size,
+    String? mimeType,
+  }) async =>
+      await _send('POST', '/api/attachments/init', body: {
+        'channel_id': channelId,
+        'file_name': fileName,
+        'size': size,
+        if (mimeType != null) 'mime_type': mimeType,
+      }) as Map<String, dynamic>;
+
+  Future<void> uploadChunk(
+      String uploadId, int chunkIndex, List<int> bytes) async {
+    final uri = _uri('/api/attachments/upload/$uploadId/$chunkIndex');
+    final resp = await http
+        .put(uri, headers: {
+          'Content-Type': 'application/octet-stream',
+          if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
+        }, body: bytes)
+        .timeout(const Duration(seconds: 60));
+    if (resp.statusCode >= 400) {
+      throw ApiException(resp.statusCode, _messageOf(resp));
+    }
+  }
+
+  Future<Map<String, dynamic>> completeUpload(String uploadId) async =>
+      await _send('POST', '/api/attachments/upload/$uploadId/complete')
+          as Map<String, dynamic>;
+
+  Future<List<dynamic>> listAttachments(String channelId) async =>
+      await _send('GET', '/api/attachments/channel/$channelId')
+          as List<dynamic>;
+
+  String attachmentUrl(String attachmentId) =>
+      '$baseUrl/api/attachments/$attachmentId';
 }
