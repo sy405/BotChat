@@ -472,6 +472,22 @@ class AppState extends ChangeNotifier {
             messages = [...messages, m];
             notifyListeners();
           }
+        case 'message_updated':
+          final uid = evt.data['id'] as String?;
+          final ucontent = evt.data['content'] as String?;
+          if (uid != null && ucontent != null) {
+            messages = [
+              for (final m in messages)
+                m.id == uid ? m.copyWith(content: ucontent) : m,
+            ];
+            notifyListeners();
+          }
+        case 'message_deleted':
+          final did = evt.data['id'] as String?;
+          if (did != null) {
+            messages = messages.where((m) => m.id != did).toList();
+            notifyListeners();
+          }
         case 'error':
           error = (evt.data['detail'] as String?) ?? '实时通道错误';
           notifyListeners();
@@ -514,6 +530,17 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       error = '删除失败：$e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> editMessage(Message m, String content) async {
+    if (api == null) return;
+    try {
+      await api!.editMessage(m.id, content);
+      // 服务端会广播 message_updated，这里乐观更新即可由事件兜底
+    } catch (e) {
+      error = '编辑失败：$e';
       notifyListeners();
     }
   }

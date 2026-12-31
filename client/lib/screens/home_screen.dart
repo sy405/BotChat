@@ -639,7 +639,7 @@ class _ChatArea extends StatelessWidget {
                       message: m,
                       isMine: mine,
                       onLongPress: mine
-                          ? () => _confirmDelete(context, app, m)
+                          ? () => _showMessageActions(context, app, m)
                           : null,
                     );
                   },
@@ -649,29 +649,61 @@ class _ChatArea extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmDelete(
+  Future<void> _showMessageActions(
       BuildContext context, AppState app, Message m) async {
-    final ok = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('编辑'),
+              onTap: () => Navigator.pop(ctx, 'edit'),
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_outline),
               title: const Text('撤回这条消息'),
-              onTap: () => Navigator.pop(ctx, true),
+              onTap: () => Navigator.pop(ctx, 'delete'),
             ),
             ListTile(
               leading: const Icon(Icons.close),
               title: const Text('取消'),
-              onTap: () => Navigator.pop(ctx, false),
+              onTap: () => Navigator.pop(ctx),
             ),
           ],
         ),
       ),
     );
-    if (ok == true) await app.deleteMessage(m);
+    if (action == 'delete') {
+      await app.deleteMessage(m);
+    } else if (action == 'edit') {
+      await _editMessage(context, app, m);
+    }
+  }
+
+  Future<void> _editMessage(
+      BuildContext context, AppState app, Message m) async {
+    final ctrl = TextEditingController(text: m.content);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('编辑消息'),
+        content: TextField(controller: ctrl, maxLines: 4, autofocus: true),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && result.isNotEmpty && result != m.content) {
+      await app.editMessage(m, result);
+    }
   }
 }
 

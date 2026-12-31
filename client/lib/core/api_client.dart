@@ -285,6 +285,10 @@ class ApiClient {
   Future<void> deleteMessage(String messageId) async =>
       await _send('DELETE', '/api/messages/$messageId');
 
+  Future<Map<String, dynamic>> editMessage(String messageId, String content) async =>
+      await _send('PATCH', '/api/messages/$messageId',
+          body: {'content': content}) as Map<String, dynamic>;
+
   // ---------------- 邀请 ----------------
   Future<Map<String, dynamic>> createInvite(String serverId, {int maxUses = 0}) async =>
       await _send('POST', '/api/invites/server/$serverId',

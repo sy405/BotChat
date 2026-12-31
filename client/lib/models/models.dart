@@ -106,11 +106,11 @@ class Message {
   final bool pending;
   final bool failed;
 
-  Message copyWith({bool? pending, bool? failed}) => Message(
+  Message copyWith({String? content, bool? pending, bool? failed}) => Message(
         id: id,
         channelId: channelId,
         authorId: authorId,
-        content: content,
+        content: content ?? this.content,
         createdAt: createdAt,
         authorName: authorName,
         authorCode: authorCode,
