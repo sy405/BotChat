@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
 import 'services/app_state.dart';
-import 'screens/servers_screen.dart';
+import 'screens/main_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +27,7 @@ class BotChatApp extends StatelessWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: const ServersScreen(),
+      home: const MainShell(),
     );
   }
 }
