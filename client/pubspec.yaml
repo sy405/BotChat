@@ -14,7 +14,7 @@ dependencies:
   shared_preferences: ^2.3.2
   provider: ^6.1.2
   cupertino_icons: ^1.0.8
-  file_picker: ^6.1.1
+  file_selector: ^1.0.3
   libsignal: ^9.1.1
 
 dev_dependencies:

@@ -1,4 +1,4 @@
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -178,18 +178,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _attachFile(BuildContext context, AppState app) async {
-    final result = await FilePicker.platform.pickFiles();
-    if (result == null || result.files.isEmpty) return;
-    final f = result.files.first;
-    final bytes = f.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法读取该文件')));
-      }
-      return;
-    }
+    const typeGroup = XTypeGroup(label: 'files', extensions: ['jpg', 'png', 'gif', 'mp4', 'pdf', 'txt', 'zip']);
+    final XFile? f = await openFile(acceptedTypeGroups: [typeGroup]);
+    if (f == null) return;
     try {
+      final bytes = await f.readAsBytes();
       await app.uploadAttachment(f.name, bytes);
       if (context.mounted) {
         ScaffoldMessenger.of(context)
