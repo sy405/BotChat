@@ -46,11 +46,20 @@ class SavedServer {
       );
 }
 
+/// 本地账号身份：独立于任何服务器，本地生成并持久化。
+class LocalIdentity {
+  LocalIdentity({required this.id, required this.name});
+  final String id;
+  final String name;
+}
+
 /// 轻量本地存储：服务器列表 + 各服务器登录态 + 上次打开的服务器 + 设备标识
 class LocalStore {
   static const _kServers = 'botchat.servers.v1';
   static const _kLast = 'botchat.lastServer.v1';
   static const _kDeviceId = 'botchat.deviceId.v1';
+  static const _kLocalId = 'botchat.localId.v1';
+  static const _kLocalName = 'botchat.localName.v1';
 
   /// 本机设备标识：首次生成后持久化，用于服务器端的设备管理。
   Future<String> loadOrCreateDeviceId() async {
@@ -62,6 +71,23 @@ class LocalStore {
     final id = 'dev_${DateTime.now().millisecondsSinceEpoch}_$hex';
     await sp.setString(_kDeviceId, id);
     return id;
+  }
+
+  /// 本地账号身份：首次生成后持久化，不依赖服务器。
+  Future<LocalIdentity> loadOrCreateLocalIdentity() async {
+    final sp = await SharedPreferences.getInstance();
+    var id = sp.getString(_kLocalId);
+    var name = sp.getString(_kLocalName);
+    if (id == null || id.isEmpty) {
+      final hex = List.generate(8, (_) => Random().nextInt(16).toRadixString(16)).join();
+      id = 'local_$hex';
+      await sp.setString(_kLocalId, id);
+    }
+    if (name == null || name.isEmpty) {
+      name = '本机用户';
+      await sp.setString(_kLocalName, name);
+    }
+    return LocalIdentity(id: id, name: name);
   }
 
   Future<List<SavedServer>> loadServers() async {

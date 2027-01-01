@@ -16,6 +16,8 @@ class AppState extends ChangeNotifier {
   SavedServer? current;
   ApiClient? api;
   User? me;
+  LocalIdentity? localIdentity;
+  String? deviceId;
 
   List<ChatServer> guilds = [];
   List<Channel> channels = [];
@@ -40,6 +42,8 @@ class AppState extends ChangeNotifier {
   // ---------------- 启动 ----------------
   Future<void> bootstrap() async {
     savedServers = await _store.loadServers();
+    localIdentity = await _store.loadOrCreateLocalIdentity();
+    deviceId = await _store.loadOrCreateDeviceId();
     booted = true;
     notifyListeners();
 

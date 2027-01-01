@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/app_state.dart';
-import '../widgets/avatar.dart';
 import 'servers_screen.dart';
 
 /// 顶层三页：连接 / 管理 / 我的。
@@ -180,52 +179,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    if (!app.loggedIn) {
-      return const Scaffold(
-        body: Center(child: Text('请先在「连接」页登录服务器')),
-      );
-    }
+    final local = app.localIdentity;
     return Scaffold(
       appBar: AppBar(title: const Text('我的')),
       body: ListView(
         children: [
+          // A. 本地账号（不依赖服务器）
           ListTile(
-            leading: Avatar(
-                name: app.me?.name ?? '',
-                avatarUrl: app.me?.avatarUrl,
-                radius: 24),
-            title: Text(app.me?.name ?? ''),
-            subtitle: Text('@${app.me?.username ?? ''}'),
+            leading: CircleAvatar(
+              child: Text((local?.name ?? '本').substring(0, 1)),
+            ),
+            title: Text(local?.name ?? '本机用户'),
+            subtitle: Text('本地账号 · ${local?.id ?? ''}'),
           ),
           const Divider(),
+          // C. 本机设备（本地，不依赖服务器）
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text('我的设备', style: TextStyle(fontWeight: FontWeight.w600)),
+            child: Text('本机设备', style: TextStyle(fontWeight: FontWeight.w600)),
           ),
-          for (final d in _devices)
-            ListTile(
-              leading: Icon(
-                  d['is_active'] == true ? Icons.devices : Icons.phonelink_lock),
-              title: Text(d['device_name'] as String? ?? '未知设备'),
-              subtitle: Text(d['is_active'] == true ? '已授权' : '待确认'),
-              trailing: d['is_active'] != true
-                  ? TextButton(
-                      onPressed: () async {
-                        await app.activateDevice(d['device_id'] as String);
-                        await _reload();
-                      },
-                      child: const Text('确认授权'),
-                    )
-                  : null,
-            ),
-          const Divider(),
           ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('退出登录'),
-            onTap: () async {
-              await app.logout();
-            },
+            leading: const Icon(Icons.smartphone),
+            title: const Text('当前设备'),
+            subtitle: Text(app.deviceId ?? ''),
           ),
+          const Divider(),
+          // B. 服务器绑定关系（本地配置，离线可看）
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text('服务器绑定', style: TextStyle(fontWeight: FontWeight.w600)),
+          ),
+          if (app.savedServers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Text('尚未添加服务器'),
+            ),
+          for (final s in app.savedServers)
+            ListTile(
+              leading: const Icon(Icons.dns_outlined),
+              title: Text(s.name),
+              subtitle: Text(s.baseUrl),
+              trailing: Text(
+                s.hasSession ? (s.username ?? '已登录') : '未登录',
+                style: TextStyle(
+                  color: s.hasSession
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          // 服务器侧设备（仅连接时，需服务器确认）
+          if (app.loggedIn) ...[
+            const Divider(),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text('服务器侧设备', style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+            for (final d in _devices)
+              ListTile(
+                leading: Icon(
+                    d['is_active'] == true ? Icons.devices : Icons.phonelink_lock),
+                title: Text(d['device_name'] as String? ?? '未知设备'),
+                subtitle: Text(d['is_active'] == true ? '已授权' : '待确认'),
+                trailing: d['is_active'] != true
+                    ? TextButton(
+                        onPressed: () async {
+                          await app.activateDevice(d['device_id'] as String);
+                          await _reload();
+                        },
+                        child: const Text('确认授权'),
+                      )
+                    : null,
+              ),
+          ],
+          const Divider(),
+          if (app.loggedIn)
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('断开当前服务器'),
+              onTap: () async {
+                await app.logout();
+              },
+            ),
         ],
       ),
     );
