@@ -19,7 +19,7 @@ val envKeystore: File? = System.getenv("ANDROID_KEYSTORE_PATH")?.let { File(it) 
 
 android {
     namespace = "com.botchat.bot_chat"
-    compileSdk = 36
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
